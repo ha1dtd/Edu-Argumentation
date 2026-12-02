@@ -115,7 +115,7 @@ export function MasteryBars({ data, onPractice, canPractice }: MasteryBarsProps)
       )}
       {(data.unassigned ?? 0) > 0 && (
         <p id="mastery-unassigned" className="text-xs text-gray-400">
-          {data.unassigned} answers are not in any bar above (AI-written questions carry no chapter). They are counted in “Your learning”.
+          {data.unassigned} answers are not in any bar above (AI-written questions carry no chapter). They are counted on the Learning tab.
         </p>
       )}
       <p className="text-xs text-gray-400">Right answers in the last 200 per area. Target {target}%.</p>

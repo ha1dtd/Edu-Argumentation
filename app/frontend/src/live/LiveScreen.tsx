@@ -14,7 +14,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAccount } from '../account/AccountContext';
 import { loginUrl } from '../data/client';
 import { askConfirm } from '../shell/dialog';
-import { BODY_MUTED, CARD, EYEBROW, OUTLINE_BTN, PAGE_TITLE, PRIMARY_BTN } from '../shell/ui';
+import { PageHeader } from '../shell/PageHeader';
+import { CARD, OUTLINE_BTN, PRIMARY_BTN } from '../shell/ui';
 import { CreateRoom } from './CreateRoom';
 import { JoinRoom } from './JoinRoom';
 import { Lobby } from './Lobby';
@@ -102,25 +103,17 @@ export function LiveScreen({ open }: { open: boolean }) {
 
   return (
     <div className={ROOT}>
-      <div className={CARD}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className={EYEBROW}>{code ? `Room ${code}` : 'Quiz rooms'}</p>
-            <h1 className={PAGE_TITLE}>Live</h1>
-          </div>
-          {code ? (
-            <button id="live-leave-btn" type="button" className={OUTLINE_BTN} onClick={() => void leave()}>
-              Leave
-            </button>
-          ) : null}
-        </div>
-        <p id="live-status" role="status" aria-live="polite" aria-atomic="true" className={BODY_MUTED}>
-          {status}
-        </p>
-      </div>
+      {/* 02-12-26 redesign: the shared page header (was a card of its own). */}
+      <PageHeader eyebrow={code ? `Room ${code}` : 'Quiz rooms'} title="Live"
+        lede={<span id="live-status" role="status" aria-live="polite" aria-atomic="true">{status}</span>}
+        action={code ? (
+          <button id="live-leave-btn" type="button" className={OUTLINE_BTN} onClick={() => void leave()}>
+            Leave
+          </button>
+        ) : null} />
 
       {!code ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
           <CreateRoom onRoom={setCode} />
           <JoinRoom onRoom={setCode} />
         </div>

@@ -18,7 +18,8 @@ import { useLibrary } from '../state/LibraryProvider';
 import { useBookContext } from '../state/BookProvider';
 import { ScopePicker } from '../scope/ScopePicker';
 import type { ScopeValue } from '../scope/ScopePicker';
-import { BODY_MUTED, CAPTION, CARD, EYEBROW, FIELD, FIELD_INVALID, LABEL, OUTLINE_BTN, PAGE_TITLE, PRIMARY_BTN } from '../shell/ui';
+import { PageHeader } from '../shell/PageHeader';
+import { CAPTION, CARD, FIELD, FIELD_INVALID, LABEL, OUTLINE_BTN, PRIMARY_BTN } from '../shell/ui';
 import { LOADING_PANEL_CLASS, LoadingPanel } from '../shell/LoadingPanel';
 import { askConfirm } from '../shell/dialog';
 import { GradeCard } from './GradeCard';
@@ -97,22 +98,14 @@ export function QnaScreen({ open }: { open: boolean }) {
 
   return (
     <div className={ROOT}>
-      <div className={CARD}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className={EYEBROW}>{question ? question.lessonTitle : 'Examiner'}</p>
-            <h1 className={PAGE_TITLE}>Q&amp;A</h1>
-          </div>
-          {session ? (
-            <button id="qna-new-btn" type="button" className={OUTLINE_BTN} onClick={() => void confirmNew()}>
-              New
-            </button>
-          ) : null}
-        </div>
-        <p id="qna-status" role="status" aria-live="polite" aria-atomic="true" className={BODY_MUTED}>
-          {status}
-        </p>
-      </div>
+      {/* 02-12-26 redesign: the shared page header (was a card of its own). */}
+      <PageHeader eyebrow={question ? question.lessonTitle : 'Examiner'} title="Q&amp;A"
+        lede={<span id="qna-status" role="status" aria-live="polite" aria-atomic="true">{status}</span>}
+        action={session ? (
+          <button id="qna-new-btn" type="button" className={OUTLINE_BTN} onClick={() => void confirmNew()}>
+            New
+          </button>
+        ) : null} />
 
       {!session ? (
         <div className={CARD}>

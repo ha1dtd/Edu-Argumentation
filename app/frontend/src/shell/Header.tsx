@@ -112,6 +112,8 @@ const NAV_GLYPHS: Readonly<Record<string, Glyph>> = {
   'nav-quiz': [['path', 'M13 5h8'], ['path', 'M13 12h8'], ['path', 'M13 19h8'], ['path', 'm3 17 2 2 4-4'], ['path', 'm3 7 2 2 4-4']],
   // Sparkles
   'nav-generated-quiz': [['path', 'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z'], ['path', 'M20 2v4'], ['path', 'M22 4h-4'], ['circle', 4, 20, 2]],
+  // TrendingUp
+  'nav-progress': [['path', 'M16 7h6v6'], ['path', 'm22 7-8.5 8.5-5-5L2 17']],
   // Settings
   'nav-settings': [['path', 'M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915'], ['circle', 12, 12, 3]],
   // CircleUser
@@ -134,17 +136,25 @@ function NavGlyph({ id }: { id: string }) {
 
 /** The five nav tabs, in the legacy's document order. `null` == HOME, which is brand-home's
  *  target: app.js maps #nav-tutorial to showLandingDashboard + updateNavUI('tutorial'). */
+// ⚑ 02-12-26 (user: "make sure the order of the tab are: Home, Learn, Practice, AI-Quiz, Q&A, Live, Progress, Account and
+//   Setting"): THE ORDER IS NOW LITERAL HERE, add-on tabs included, instead of "core tabs, then add-ons". Q&A and LIVE come
+//   from the add-on registry (label / id stay theirs); the rest are written out. gates/gate-tabs.mjs asserts this exact order.
+const addonTab = (id: AddonId) => {
+  const m = ADDON_LIST.find((x) => x.id === id);
+  return m ? [{ id: m.navId, label: m.label, tab: m.id as AddonId }] : [];
+};
 const NAV_TABS: ReadonlyArray<{ id: string; label: string; tab: NavTab }> = [
   { id: 'nav-tutorial', label: 'HOME', tab: 'home' },
   { id: 'nav-learn', label: 'LEARN', tab: 'learn' },
   { id: 'nav-quiz', label: 'PRACTICE', tab: 'quiz' },
   { id: 'nav-generated-quiz', label: 'AI-QUIZ', tab: 'generated' },
-  { id: 'nav-settings', label: 'SETTINGS', tab: 'settings' },
+  ...addonTab('qna' as AddonId),
+  ...addonTab('live' as AddonId),
+  { id: 'nav-progress', label: 'PROGRESS', tab: 'progress' },
   // ⚑ Phase 06a (ruling R25): "The top bar would get new entry called Account". Same button, same
   //   classes as its neighbours; :8767 has no such entry, which is a named parity delta.
   { id: 'nav-account', label: 'ACCOUNT', tab: 'account' },
-  // Add-on tabs (study-rooms-qna P1): after ACCOUNT, before #nav-logout (rendered separately, stays last).
-  ...ADDON_LIST.map((m) => ({ id: m.navId, label: m.label, tab: m.id as AddonId })),
+  { id: 'nav-settings', label: 'SETTINGS', tab: 'settings' },
 ];
 
 export function Header(props: HeaderProps) {
@@ -228,7 +238,7 @@ export function Header(props: HeaderProps) {
       <nav
         id="primary-nav"
         className={[
-          'absolute md:static top-full right-4 md:right-auto mt-2 md:mt-0 flex flex-col md:flex-row items-stretch md:items-center gap-1 md:gap-8 text-sm font-semibold tracking-wider bg-gray-800 md:bg-transparent border md:border-0 border-gray-700 rounded-xl md:rounded-none p-2 md:p-0 shadow-2xl md:shadow-none min-w-[13rem] md:min-w-0 z-50',
+          'absolute md:static top-full right-4 md:right-auto mt-2 md:mt-0 flex flex-col md:flex-row items-stretch md:items-center gap-1 md:gap-4 xl:gap-5 2xl:gap-8 text-sm font-semibold tracking-wider bg-gray-800 md:bg-transparent border md:border-0 border-gray-700 rounded-xl md:rounded-none p-2 md:p-0 shadow-2xl md:shadow-none min-w-[13rem] md:min-w-0 z-50',
           menuOpen ? null : 'hidden-view',
         ]
           .filter(Boolean)
@@ -257,9 +267,11 @@ export function Header(props: HeaderProps) {
                 else onSelectTab(tab);
               }}
             >
-              <span className="inline-flex items-center gap-2">
+              {/* 02-12-26: nine tabs do not fit one row between 768 and 1279 px with their words, so there the label is
+                  visually hidden (sr-only keeps the accessible name and textContent) and the glyph + title carry it. */}
+              <span className="inline-flex items-center gap-2" title={label}>
                 <NavGlyph id={id} />
-                {label}
+                <span className="md:max-xl:sr-only">{label}</span>
               </span>
             </button>
           );

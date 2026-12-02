@@ -20,10 +20,10 @@ import { getSettingsWithToken } from '../data/client';
 import { queryKeys } from '../data/queries';
 import type { SettingsPayload } from '../data/queries';
 import { adminToken, postJson, rememberAdminToken } from '../data/writes';
-import { FIELD } from '../shell/ui';
+import { PageHeader } from '../shell/PageHeader';
+import { BODY_MUTED, CARD, FIELD, HINT, LABEL, PRIMARY_BTN, SECTION_TITLE } from '../shell/ui';
 
 // ⚑ 23-09-26: FIELD moved to shell/ui.ts (shared with Account + sign-in; adds a focus ring only).
-const PRIMARY_BTN = 'bg-brand-600 hover:bg-brand-900 text-white font-bold uppercase tracking-wider text-sm transition-colors active:scale-95';
 
 interface FormState {
   apiUrl: string;
@@ -137,17 +137,13 @@ export function SettingsScreen({ open }: { open: boolean }) {
 
   return (
     <>
-      <div className="bg-gray-800 border border-gray-700 rounded-2xl p-6 sm:p-8">
-        <h2 className="text-3xl text-white font-light mb-2">Settings</h2>
-        <p className="text-brand-600 uppercase tracking-widest text-sm font-semibold">Connect an AI model to generate quizzes</p>
-        <p id="settings-lock-status" className="mt-4 text-sm text-gray-400" role="status">
-          {lockStatus}
-        </p>
-      </div>
+      {/* 02-12-26 redesign: the shared page header; the connection status is its lede. */}
+      <PageHeader eyebrow="Preferences" title="Settings" titleId="settings-title"
+        lede={<span id="settings-lock-status" role="status">{lockStatus}</span>} />
 
       {/* Only shown when someone has deliberately set EDU_ADMIN_TOKEN on the server. */}
-      <div id="settings-lock-card" className={`${lockVisible ? '' : 'hidden-view '}bg-gray-800 border border-gray-700 rounded-2xl p-6 sm:p-8`}>
-        <label htmlFor="admin-token" className="block text-sm font-semibold text-gray-200 mb-2">Admin token</label>
+      <div id="settings-lock-card" className={`${lockVisible ? '' : 'hidden-view '}${CARD}`}>
+        <label htmlFor="admin-token" className={LABEL}>Admin token</label>
         <input
           id="admin-token"
           type="password"
@@ -160,7 +156,7 @@ export function SettingsScreen({ open }: { open: boolean }) {
         <button
           id="settings-unlock-btn"
           type="button"
-          className={`mt-4 min-h-[44px] px-6 rounded-lg ${PRIMARY_BTN}`}
+          className={`mt-4 ${PRIMARY_BTN}`}
           onClick={() => {
             const token = adminField.trim();
             if (!token) {
@@ -177,14 +173,14 @@ export function SettingsScreen({ open }: { open: boolean }) {
       </div>
 
       <div id="settings-form" className={`${showForm ? '' : 'hidden-view '}space-y-6`}>
-        <div className="bg-gray-800 border border-gray-700 rounded-2xl p-6 sm:p-8">
-          <h3 className="text-xl text-white font-semibold mb-1">AI model connection</h3>
-          <p className="text-sm text-gray-400 mb-6">
+        <div className={CARD}>
+          <h2 className={SECTION_TITLE}>AI model connection</h2>
+          <p className={`${BODY_MUTED} mb-6`}>
             Any OpenAI-compatible Chat Completions endpoint. Credentials are stored on the server; the browser never receives the key back.
           </p>
           <div className="space-y-5">
             <div>
-              <label htmlFor="set-api-url" className="block text-sm font-semibold text-gray-200 mb-2">Endpoint URL</label>
+              <label htmlFor="set-api-url" className={LABEL}>Endpoint URL</label>
               <input
                 id="set-api-url"
                 type="url"
@@ -194,10 +190,10 @@ export function SettingsScreen({ open }: { open: boolean }) {
                 value={form.apiUrl}
                 onChange={(event) => set('apiUrl', event.target.value)}
               />
-              <p className="mt-2 text-xs leading-5 text-gray-500">Must be https://, or http:// on localhost for a model running on this box.</p>
+              <p className={HINT}>Must be https://, or http:// on localhost for a model running on this box.</p>
             </div>
             <div>
-              <label htmlFor="set-api-key" className="block text-sm font-semibold text-gray-200 mb-2">API key</label>
+              <label htmlFor="set-api-key" className={LABEL}>API key</label>
               <input
                 id="set-api-key"
                 type="password"
@@ -207,7 +203,7 @@ export function SettingsScreen({ open }: { open: boolean }) {
                 value={form.apiKey}
                 onChange={(event) => set('apiKey', event.target.value)}
               />
-              <p id="api-key-state" className="mt-2 text-xs leading-5 text-gray-500">
+              <p id="api-key-state" className={HINT}>
                 {loaded
                   ? loaded.api_key_set
                     ? 'A key is stored on the server. Leave blank to keep it; type a new one to replace it.'
@@ -216,7 +212,7 @@ export function SettingsScreen({ open }: { open: boolean }) {
               </p>
             </div>
             <div>
-              <label htmlFor="set-model" className="block text-sm font-semibold text-gray-200 mb-2">Model</label>
+              <label htmlFor="set-model" className={LABEL}>Model</label>
               {/* ⚑ The contract's `[type="text"]` entry is REALLY this element (index.html:399). */}
               <input
                 id="set-model"
@@ -238,19 +234,19 @@ export function SettingsScreen({ open }: { open: boolean }) {
               />
               <span className="text-sm text-gray-300">
                 Ask the model for strict JSON
-                <span className="block text-xs text-gray-500 mt-1">Turn off only if your provider rejects response_format.</span>
+                <span className="block text-xs text-gray-400 mt-1">Turn off only if your provider rejects response_format.</span>
               </span>
             </label>
           </div>
         </div>
 
-        <details className="bg-gray-800 border border-gray-700 rounded-2xl p-6 sm:p-8">
-          <summary className="cursor-pointer text-xl text-white font-semibold">
+        <details className={CARD}>
+          <summary className={`cursor-pointer ${SECTION_TITLE}`}>
             Restrict who can generate{' '}
-            <span className="block text-sm font-normal text-gray-400 mt-1">Optional. Leave closed unless you share this page with other people.</span>
+            <span className="block text-sm font-normal text-gray-400 mt-2">Optional. Leave closed unless you share this page with other people.</span>
           </summary>
           <div className="mt-6">
-            <label htmlFor="set-access-token" className="block text-sm font-semibold text-gray-200 mb-2">Learner access token</label>
+            <label htmlFor="set-access-token" className={LABEL}>Learner access token</label>
             <input
               id="set-access-token"
               type="password"
@@ -260,7 +256,7 @@ export function SettingsScreen({ open }: { open: boolean }) {
               value={form.accessToken}
               onChange={(event) => set('accessToken', event.target.value)}
             />
-            <p id="access-token-state" className="mt-2 text-xs leading-5 text-gray-500">
+            <p id="access-token-state" className={HINT}>
               {loaded ? (loaded.access_token_set ? 'A token is stored. Leave blank to keep it.' : 'No token stored.') : ''}
             </p>
             <label className="flex items-start gap-3 cursor-pointer mt-5">
@@ -273,17 +269,18 @@ export function SettingsScreen({ open }: { open: boolean }) {
               />
               <span className="text-sm text-gray-300">
                 Ask for this token before generating
-                <span className="block text-xs text-gray-500 mt-1">Off means anyone who can open this page can spend your provider credit.</span>
+                <span className="block text-xs text-gray-400 mt-1">Off means anyone who can open this page can spend your provider credit.</span>
               </span>
             </label>
           </div>
         </details>
 
-        <div className="bg-gray-800 border border-gray-700 rounded-2xl p-6 sm:p-8">
-          <h3 className="text-xl text-white font-semibold mb-6">Study preferences</h3>
+        <div className={CARD}>
+          <h2 className={SECTION_TITLE}>Study preferences</h2>
+          <p className={`${BODY_MUTED} mb-6`}>How many questions an AI quiz writes.</p>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label htmlFor="set-ai-count" className="block text-sm font-semibold text-gray-200 mb-2">Questions per AI quiz</label>
+              <label htmlFor="set-ai-count" className={LABEL}>Questions per AI quiz</label>
               <input
                 id="set-ai-count"
                 type="number"
@@ -293,10 +290,10 @@ export function SettingsScreen({ open }: { open: boolean }) {
                 value={form.aiCount}
                 onChange={(event) => set('aiCount', event.target.value)}
               />
-              <p className="mt-2 text-xs leading-5 text-gray-500">Between 3 and 10.</p>
+              <p className={HINT}>Between 3 and 10.</p>
             </div>
             <div>
-              <label htmlFor="set-fresh-size" className="block text-sm font-semibold text-gray-200 mb-2">Questions per fresh AI quiz</label>
+              <label htmlFor="set-fresh-size" className={LABEL}>Questions per fresh AI quiz</label>
               <input
                 id="set-fresh-size"
                 type="number"
@@ -306,17 +303,17 @@ export function SettingsScreen({ open }: { open: boolean }) {
                 value={form.freshSize}
                 onChange={(event) => set('freshSize', event.target.value)}
               />
-              <p className="mt-2 text-xs leading-5 text-gray-500">Between 5 and 30. About 5 per book section.</p>
+              <p className={HINT}>Between 5 and 30. About 5 per book section.</p>
             </div>
           </div>
         </div>
 
-        <div className="bg-gray-800 border border-gray-700 rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
           <button
             id="settings-save-btn"
             type="button"
             disabled={saving}
-            className={`min-h-[44px] px-8 rounded-lg ${PRIMARY_BTN} shrink-0`}
+            className={`${PRIMARY_BTN} shrink-0`}
             onClick={() => void save()}
           >
             Save settings

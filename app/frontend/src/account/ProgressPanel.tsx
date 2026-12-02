@@ -15,7 +15,7 @@ import { SESSION_SIZE, useHistory, useMastery, useModules, usePrefs } from '../d
 import type { HistoryFilter, HistoryItem, HistoryPage, MasteryArea, QuizQuestion, StoredQuestionBody } from '../data/types';
 import { LoadingPanel } from '../shell/LoadingPanel';
 import { showNotice } from '../shell/dialog';
-import { BODY_MUTED, CAPTION, SECTION_TITLE } from '../shell/ui';
+import { BODY_MUTED, CAPTION } from '../shell/ui';
 import { HistoryList } from './HistoryList';
 import { MasteryBars } from './MasteryBars';
 import { accountBooks } from './bookList';
@@ -154,7 +154,7 @@ export function ProgressPanel({ open, onStartRun, showBookSelect = true }: { ope
   return (
     <section id="account-progress-panel" className="mt-8" aria-labelledby="progress-panel-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id="progress-panel-title" className={SECTION_TITLE}>Progress</h3>
+        <h3 id="progress-panel-title" className="text-lg font-semibold text-white">Chapter mastery</h3>
         {showBookSelect && books.length > 1 && (
           <>
             <label htmlFor="progress-book" className="sr-only">Book</label>

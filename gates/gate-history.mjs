@@ -111,7 +111,7 @@ async function open({ width = 1366, height = 900 } = {}) {
   await page.goto(BASE, { waitUntil: 'networkidle' }); await page.waitForTimeout(700);
   return { page, gets, posts, errors, native };
 }
-const nav = async (page, id) => { if (!(await page.locator(id).isVisible())) { await page.locator('#menu-btn').click(); await page.waitForTimeout(300); } await page.locator(id).click(); await page.waitForTimeout(700); if (id === '#nav-account') { await page.evaluate(() => document.getElementById('history-details')?.setAttribute('open', '')); await page.waitForTimeout(150); } };
+const nav = async (page, id) => { if (!(await page.locator(id).isVisible())) { await page.locator('#menu-btn').click(); await page.waitForTimeout(300); } await page.locator(id).click(); await page.waitForTimeout(700); if (id === '#nav-progress') { await page.locator('#progress-tab-mastery').click(); await page.waitForTimeout(300); await page.evaluate(() => document.getElementById('history-details')?.setAttribute('open', '')); await page.waitForTimeout(150); } };
 // 23-11-26 (Account redesign): History is a <details> that starts CLOSED, so a visit to Account opens it here before the History checks run (the
 // closed state itself is asserted by gate-insights.mjs); the Book select moved to the page's "Your learning" card as #account-book.
 const text = (page, sel) => page.locator(sel).first().innerText().catch(() => '');
@@ -138,8 +138,8 @@ const rowsOf = (page) => page.$$eval('#history-list > li', (gs) => gs.map((g) =>
 // ---- 1. Account → Progress: mastery bars + Next up ----------------------------------------------------
 {
   const { page, gets, errors } = await open();
-  await nav(page, '#nav-account');
-  check('P1 Account shows the Progress block for the open book (mastery read for geron-homl3)', await page.locator('#account-progress-panel').isVisible() && gets.mastery.includes('geron-homl3'), gets.mastery.join(','));
+  await nav(page, '#nav-progress');
+  check('P1 the Progress page (Mastery section) shows the mastery block for the open book (mastery read for geron-homl3)', await page.locator('#account-progress-panel').isVisible() && gets.mastery.includes('geron-homl3'), gets.mastery.join(','));
   const rows = await page.$$eval('#mastery-list > li', (ls) => ls.map((l) => ({ id: l.getAttribute('data-area'), t: l.querySelector('[data-cell="pct"]')?.innerText.replace(/\s+/g, ' ').trim(), barHidden: l.querySelector('[aria-hidden="true"]') !== null, tc: l.querySelector('[data-cell="pct"]')?.textContent.replace(/\s+/g, ' ').trim() })));
   const by = Object.fromEntries(rows.map((r) => [r.id, r.t]));
   check('P2 every bar has its number as text: 92% 11/12 · 67% 4/6 target 80% · Not enough yet 0/3', rows.length === 3 && by.ch01 === '92% 11/12' && by.ch02 === '67% 4/6 target 80%' && by.ch03 === 'Not enough yet 0/3' && rows.every((r) => r.tc === r.t), JSON.stringify(by));
@@ -157,7 +157,7 @@ const rowsOf = (page) => page.$$eval('#history-list > li', (gs) => gs.map((g) =>
 // ---- 2. History: filters, area, Show more, words + shapes, focus -----------------------------------------
 {
   const { page, gets, errors } = await open();
-  await nav(page, '#nav-account');
+  await nav(page, '#nav-progress');
   const first = gets.history[0] || {};
   check('H1 History asks for filter=all, no area, no cursor; All is pressed', first.filter === 'all' && !first.chapter && !first.cursor && (await page.locator('#history-filter-all').getAttribute('aria-pressed')) === 'true', JSON.stringify(first));
   let g = await rowsOf(page);
@@ -192,7 +192,7 @@ const rowsOf = (page) => page.$$eval('#history-list > li', (gs) => gs.map((g) =>
 // ---- 3. Retry wrong keeps the ORIGINAL denominator ------------------------------------------------------
 {
   const { page, posts, errors } = await open();
-  await nav(page, '#nav-account');
+  await nav(page, '#nav-progress');
   await page.locator('#history-filter-wrong').click(); await page.waitForTimeout(600);
   await page.locator('[data-retry-run="run-r2"]').click(); await page.waitForTimeout(800);
   const scope = await raw(page, '#quiz-scope-label');
@@ -202,7 +202,7 @@ const rowsOf = (page) => page.$$eval('#history-list > li', (gs) => gs.map((g) =>
   check('R1 Retry wrong from the Wrong filter redoes ONLY the 2 misses of run R2 (q2, q5)', q.length === 2 && q.every((x) => / c2 q[25]:/.test(x)) && /retrying 2 of 6/i.test(scope), `scope="${scope}" seen=${q.map((x) => x.slice(7, 14)).join(',')}`);
   check('R2 ...and the result keeps the ORIGINAL denominator: 6 / 6 (not 2 / 2)', fr === '6 / 6', fr);
   check('R3 retry answers are logged as runKind retry (left out of mastery)', posts.answers.length === 2 && kinds.length === 1 && kinds[0] === 'retry', JSON.stringify(posts.answers.map((x) => [x.question, x.runKind])));
-  await nav(page, '#nav-account');
+  await nav(page, '#nav-progress');
   await page.locator('#history-filter-all').click(); await page.waitForTimeout(500);
   await page.locator('#history-more-btn').click(); await page.waitForTimeout(600);
   await page.locator('[data-retry-run="run-r1"]').click(); await page.waitForTimeout(800);
@@ -221,7 +221,7 @@ const rowsOf = (page) => page.$$eval('#history-list > li', (gs) => gs.map((g) =>
   await page.locator('#setup-next-up-btn').click(); await page.waitForTimeout(800);
   const q = (await questionText(page)).trim();
   check('S2 ...and starts a run of that area', / c2 /.test(q), q.slice(0, 30));
-  await nav(page, '#nav-account');
+  await nav(page, '#nav-progress');
   await page.locator('#account-book').selectOption('gate-other'); await page.waitForTimeout(1200);
   check('B1 the Book select opens the other book (its mastery is read)', gets.mastery.includes('gate-other') && /Other book/i.test(await raw(page, '#account-progress-panel')), gets.mastery.join(','));
   check('B2 a book with no areas says so, no error', /No answers yet/i.test(await raw(page, '#account-progress-panel')) && errors.length === 0, errors.join('|'));
@@ -231,7 +231,7 @@ const rowsOf = (page) => page.$$eval('#history-list > li', (gs) => gs.map((g) =>
 // ---- 5. three widths: sizes, no sideways scroll, screenshots -------------------------------------------
 for (const [w, h] of [[390, 844], [834, 1112], [1440, 900]]) {
   const { page, errors, native } = await open({ width: w, height: h });
-  await nav(page, '#nav-account');
+  await nav(page, '#nav-progress');
   await page.locator('#history-more-btn').click(); await page.waitForTimeout(600);
   await page.locator('#account-progress-panel').scrollIntoViewIfNeeded();
   const d = await sideways(page);

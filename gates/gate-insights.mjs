@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * gate-insights.mjs — Account page redesign A + B + C (23-11-26), in a real browser.
+ * gate-insights.mjs — Account page redesign A + B + C (23-11-26), in a real browser. Since 02-12-26 these numbers live on the
+ * PROGRESS page (/progress, four sections: Overview · Learning · Time · Mastery); the Account page keeps identity only.
  *
  * Tier 1/2, browser: the REAL built bundle (app/frontend/dist) with the API stubbed in the browser:
  *     cd app/frontend && ./node_modules/.bin/vite build && node ../../gates/gate-insights.mjs
@@ -121,6 +122,9 @@ async function open({ width = 1366, height = 900, insightsFail = false } = {}) {
   return { page, gets, posts, errors };
 }
 const nav = async (page, id) => { if (!(await page.locator(id).isVisible())) { await page.locator('#menu-btn').click(); await page.waitForTimeout(300); } await page.locator(id).click(); await page.waitForTimeout(1200); };
+// 02-12-26: the study numbers moved from Account to the Progress page, in four sections (pills). goProgress opens the page on one.
+const goProgress = async (page, sec = 'overview') => { await nav(page, '#nav-progress'); await pick(page, sec); };
+const pick = async (page, sec) => { await page.locator(`#progress-tab-${sec}`).click(); await page.waitForTimeout(500); };
 const raw = (page, sel) => page.locator(sel).first().evaluate((e) => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
 const sideways = (page) => page.evaluate(() => Math.max(-1, ...[...document.querySelectorAll('body *')].filter((e) => !e.closest('header') && !e.closest('#activity-heatmap') && e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().right - window.innerWidth))));
 const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return Math.min(Math.round(r.width), Math.round(r.height)); }));
@@ -128,11 +132,12 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
 // ---- 1. the top of the page: numbers, books, default book ---------------------------------------------------------------
 {
   const { page, gets, errors } = await open();
-  await nav(page, '#nav-account');
+  await goProgress(page, 'overview');
   const tiles = await page.$$eval('#overview-tiles [data-tile]', (ts) => Object.fromEntries(ts.map((t) => [t.getAttribute('data-tile'), (t.querySelector('[data-cell="value"]')?.textContent || '').trim()])));
   check('A1 five tiles: today 7 · this week 41 · streak 5 days · cards due 24 · currently wrong 8', JSON.stringify(tiles) === JSON.stringify({ today: '7', week: '41', streak: '5 days', due: '24', wrong: '8' }), JSON.stringify(tiles));
   const wrongLabel = await raw(page, '#tile-wrong');
   check('A2 the number is called "Currently wrong" (not the old ever-growing "Wrong answers recorded") and says what it counts', /Currently wrong\s*8/i.test(wrongLabel) && /latest answer was wrong/i.test(wrongLabel) && !/recorded/i.test(await raw(page, '#overview-tiles')), wrongLabel);
+  await pick(page, 'learning');
   check('A3 the page opens on the book studied LAST: insights + mastery asked for t-gate-aws, the select shows it', gets.insights.every((m) => m === 't-gate-aws') && gets.insights.length > 0 && gets.mastery.every((m) => m === 't-gate-aws') && (await page.locator('#account-book').inputValue()) === 't-gate-aws', `insights=${gets.insights} mastery=${gets.mastery} select=${await page.locator('#account-book').inputValue().catch(() => '?')}`);
   const cards = await page.$$eval('#account-books-list > li', (ls) => ls.map((l) => ({ m: l.getAttribute('data-module'), t: l.querySelector('[data-cell="title"]')?.textContent, lessons: l.querySelector('[data-cell="lessons"]')?.textContent, due: l.querySelector('[data-cell="due"]')?.textContent.replace(/\s+/g, ' ') })));
   check('A4 the "t-…" book shows its real title and "2 of 12" lessons — never the raw id', cards[0]?.m === 't-gate-aws' && cards[0].t === 'Gate Cloud Book' && cards[0].lessons === '2 of 12' && /^12 of 40/.test(cards[0].due) && cards.every((c) => !/^t-/.test(c.t)), JSON.stringify(cards));
@@ -145,7 +150,7 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
 // ---- 2. B: weak / improving / activity / schedule ------------------------------------------------------------------------
 {
   const { page, errors } = await open();
-  await nav(page, '#nav-account');
+  await goProgress(page, 'learning');
   const weak = await page.$$eval('#weak-list > li', (ls) => ls.map((l) => ({ id: l.getAttribute('data-topic'), name: l.querySelector('[data-cell="name"]')?.textContent, pct: l.querySelector('[data-cell="pct"]')?.textContent.replace(/\s+/g, ' ').trim(), facts: l.querySelector('[data-cell="facts"]')?.textContent })));
   check('B1 weak spots: Databases 63% 25/40 first, then Storage 70% 21/30 — numbers as text', weak.length === 2 && weak[0].id === 'databases' && weak[0].pct === '63% 25/40' && weak[1].pct === '70% 21/30', JSON.stringify(weak.map((w) => [w.id, w.pct])));
   check('B2 each weak topic says what is wrong in words: wrong now · lapses on cards · leeches · its trend', /6 questions wrong now/.test(weak[0].facts) && /9 lapses on 18 cards/.test(weak[0].facts) && /1 leech/.test(weak[0].facts) && /slipping \(-11 points: newest 55% vs earlier 66%\)/.test(weak[0].facts), weak[0].facts);
@@ -156,6 +161,7 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
   check('B5 heatmap: one cell per day (106), the cells add up to the answers, and the same numbers are written below', heat.n === 106 && heat.sum > 0 && new RegExp(`${heat.sum} answers on \\d+ days since 10 Aug`).test(await raw(page, '#insights-activity')), JSON.stringify(heat));
   const wk = await page.$$eval('#weekly-trend [data-week]', (cs) => cs.map((c) => c.getAttribute('data-accuracy')));
   check('B6 weekly trend: 12 weeks, oldest left, accuracy 60 → 82, with a week-by-week table behind it', wk.length === 12 && wk[0] === '60' && wk[11] === '82' && (await page.locator('#weekly-table tbody tr').count()) === 12, wk.join(','));
+  await pick(page, 'time');
   const sch = await raw(page, '#insights-schedule');
   check('B7 schedule: 12 due now of 40 · 1 leech · recall 88% · stages 5/10/15/10 · 7 day bars with counts', /12 cards due now of 40/.test(sch) && /1 leech/.test(sch) && /recall 88% over the last 30 days/.test(sch) && (await page.locator('#next7 li').count()) === 7 && /New \(never graded\) 5 Learning \(under 4 days\) 10 Young \(4 to 13 days\) 15 Mature \(14-day cap\) 10/.test(sch), sch.slice(0, 300));
   check('B8 Hard / Good / Easy mix is written out with percentages, and confidence calibration reads in words', /Again 5 \(10%\) · Hard 10 \(20%\) · Good 30 \(60%\) · Easy 5 \(10%\)/.test(await raw(page, '#grade-mix')) && /“sure” you were right 90% of the time \(10\)/.test(await raw(page, '#calibration')), `${await raw(page, '#grade-mix')} | ${await raw(page, '#calibration')}`);
@@ -166,7 +172,7 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
 // ---- 3. C: time ---------------------------------------------------------------------------------------------------------------
 {
   const { page } = await open();
-  await nav(page, '#nav-account');
+  await goProgress(page, 'time');
   const t = await raw(page, '#insights-time');
   check('C1 time total in words: 1 h 05 min over 120 timed answers, 33 s each (32.5), 7 min per session; older answers say they had no timer', /1 h 05 min on questions across 120 timed answers since 23 Nov; 33 s per question, 7 min per session/.test(t) && /80 older answers had no timer/.test(t), t.slice(0, 260));
   const bt = await page.$$eval('#time-by-topic > li', (ls) => ls.map((l) => [l.getAttribute('data-topic'), l.querySelector('[data-cell="time"]')?.textContent.replace(/\s+/g, ' ').trim()]));
@@ -181,7 +187,7 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
 // ---- 4. A: groups, collapsed history, Practice on a weak topic ---------------------------------------------------------
 {
   const { page, errors } = await open();
-  await nav(page, '#nav-account');
+  await goProgress(page, 'mastery');
   const main = await page.$$eval('#mastery-list > li', (ls) => ls.map((l) => l.getAttribute('data-area')));
   const pr = await page.locator('#mastery-practice-group').evaluate((d) => ({ open: d.open, summary: d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim(), rows: d.querySelectorAll('li[data-area]').length }));
   check('A7 mastery: the 3 real chapters in the main list; 2 practice sets in a CLOSED group that says "1 of 2 started"', JSON.stringify(main) === '["ch01","ch02","ch03"]' && !pr.open && /Practice sets — 1 of 2 started/.test(pr.summary) && pr.rows === 2, JSON.stringify({ main, pr }));
@@ -192,6 +198,7 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
   check('A10 opened, History shows the same list as before', (await page.locator('#history-list').isVisible()) && (await page.locator('#history-list li[data-correct]').count()) === 50, '');
   const attempts = await page.locator('#account-attempts > li').count();
   check('A11 Recent assessments show 5, the other 3 sit behind "Show 3 more"', attempts === 5 && /Show 3 more/.test(await raw(page, '#account-attempts-more > summary')), `rows ${attempts}`);
+  await pick(page, 'learning');
   await page.locator('[data-practice-topic="databases"]').click(); await page.waitForTimeout(900);
   const seen = []; let n = 0;
   while (n < 12 && (await page.locator('#next-btn').count()) && await page.locator('#question-text').count()) {
@@ -210,7 +217,7 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
 // ---- 5. C: what an answer sends ---------------------------------------------------------------------------------------------
 {
   const { page, posts, errors } = await open();
-  await nav(page, '#nav-account');
+  await goProgress(page, 'learning');
   await page.locator('[data-practice-topic="storage"]').click(); await page.waitForTimeout(900);
   await page.waitForTimeout(1500);                                                       // the question stays on screen ~1.5 s
   await page.locator('#options-container .option-card').first().click(); await page.waitForTimeout(600);
@@ -223,7 +230,7 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
 // ---- 6. one failing read leaves the rest of the page standing ------------------------------------------------------------
 {
   const { page, errors } = await open({ insightsFail: true });
-  await nav(page, '#nav-account');
+  await goProgress(page, 'overview');
   check('E1 insights 500 -> one error line in its card; tiles, books and mastery still render; no page error', /Could not load the insights for Gate Cloud Book/.test(await raw(page, '#insights-error')) && (await page.locator('#overview-tiles [data-tile]').count()) === 5 && (await page.locator('#account-books-list > li').count()) === 2 && (await page.locator('#mastery-list > li').count()) === 3 && errors.length === 0, errors.join('|'));
   await page.close();
 }
@@ -231,13 +238,18 @@ const minBox = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => e.getC
 // ---- 7. phone height, no sideways scroll, 44 px --------------------------------------------------------------------------------
 for (const w of [390, 834, 1440]) {
   const { page, errors } = await open({ width: w, height: w === 390 ? 844 : 900 });
-  await nav(page, '#nav-account');
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  const d = await sideways(page);
-  const boxes = await minBox(page, '#account-book, [data-pick-book], [data-practice-topic], #insights-sessions > summary, #history-details > summary, #mastery-practice-group > summary');
-  await page.screenshot({ path: `${SHOTS}/account-${w}.png`, fullPage: true });
-  const phoneOk = w !== 390 || height < 6500;                                           // was 16,607 px with every answer listed
-  check(`W ${w}px: nothing sticks out sideways; new controls >= 44 px; page height ${height}px${w === 390 ? ' (< 6500, was 16607)' : ''}`, d <= 0 && boxes.length >= 8 && boxes.every((n) => n >= 44) && phoneOk && errors.length === 0, `overflow ${d} boxes ${boxes.join(',')} ${errors.join('|')}`);
+  await nav(page, '#nav-progress');
+  const heights = {}; const boxes = []; let d = -1;
+  for (const sec of ['overview', 'learning', 'time', 'mastery']) {
+    await pick(page, sec);
+    heights[sec] = await page.evaluate(() => document.documentElement.scrollHeight);
+    d = Math.max(d, await sideways(page));
+    boxes.push(...(await minBox(page, '#account-book, [data-pick-book], [data-practice-topic], #insights-sessions > summary, #history-details > summary, #mastery-practice-group > summary, #progress-sections [role="tab"]')));
+    await page.screenshot({ path: `${SHOTS}/progress-${sec}-${w}.png`, fullPage: true });
+  }
+  const tallest = Math.max(...Object.values(heights));
+  const phoneOk = w !== 390 || tallest < 4500;                                           // Account was 9,845 px live (5,702 stub) with everything on one page
+  check(`W ${w}px: nothing sticks out sideways in any section; controls >= 44 px; tallest section ${tallest}px${w === 390 ? ' (< 4500, Account was 9845 live)' : ''}`, d <= 0 && boxes.length >= 8 && boxes.every((n) => n >= 44) && phoneOk && errors.length === 0, `overflow ${d} boxes ${boxes.join(',')} heights ${JSON.stringify(heights)} ${errors.join('|')}`);
   await page.close();
 }
 

@@ -12,28 +12,16 @@
 //   Settings page's VERBATIM: the primary button IS "Continue reading", the secondary IS "Practice",
 //   the title IS #welcome-title, section titles ARE #library-heading. No colour, font or size here is
 //   new. gates/gate-r-style.mjs measures every pair with getComputedStyle.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson } from '../data/client';
 import { postJson, signOut } from '../data/writes';
-import { useAccountOverview, useModules } from '../data/queries';
-import { useBookContext } from '../state/BookProvider';
 import { useAccount } from './AccountContext';
-import { ProgressPanel } from './ProgressPanel';
-import { InsightsPanel } from './InsightsPanel';
-import { BooksOverview, OverviewTiles } from './OverviewPanel';
-import { accountBooks } from './bookList';
+import { PageHeader } from '../shell/PageHeader';
 import {
-  BODY_MUTED, CAPTION, CARD, EYEBROW, FIELD, LABEL, OUTLINE_BTN, PAGE_TITLE, PRIMARY_BTN, SECTION_TITLE,
+  BODY_MUTED, CAPTION, CARD, FIELD, LABEL, OUTLINE_BTN, PAGE_WRAP, PRIMARY_BTN, SECTION_TITLE,
 } from '../shell/ui';
-
-interface Stats {
-  completed: { module: string; lessons: number; lastAt: string }[];
-  attempts: { module: string; block: string; score: number; total: number; source: string; at: string }[];
-  wrongAnswers: { module: string; count: number }[];
-  wrongTotal: number;
-}
 
 interface AccountRow {
   id: number;
@@ -42,11 +30,6 @@ interface AccountRow {
   isOwner: boolean;
   claudeAccess: boolean;
   createdAt: string;
-}
-
-function lessonLabel(block: string): string {
-  const m = /^ch(\d{2})-b(\d{2})$/.exec(block);
-  return m ? `Chapter ${Number(m[1])} · lesson ${Number(m[2])}` : block;
 }
 
 function when(iso: string): string {
@@ -227,112 +210,31 @@ function AccountsAdmin() {
   );
 }
 
-const SELECT =
-  'min-h-[44px] max-w-full rounded-lg border border-gray-600 bg-gray-900 px-3 text-sm text-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600';
-
-/** `onStartRun` (exam-recall-suite P2): switch to the quiz screen after the Progress panel seeded a run. */
-export function AccountScreen({ open, onStartRun }: { open: boolean; onStartRun?: () => void }) {
+/** 02-12-26 redesign: Account = who you are. Name, sign-in, password, and (owner only) the accounts list. Everything about
+ *  your studying (tiles, books, weak topics, trend, time, schedule, mastery, history) MOVED to the Progress page. */
+export function AccountScreen({ onOpenProgress }: { open: boolean; onOpenProgress?: () => void }) {
   const account = useAccount();
-  const modules = useModules();
-  const { moduleId: openModule, activeBookFile, openBook } = useBookContext();
-  const stats = useQuery({
-    queryKey: ['account-stats'],
-    queryFn: () => getJson<Stats>('/api/account/stats'),
-    enabled: open,
-    refetchOnMount: 'always',
-  });
-  const overview = useAccountOverview(open);
-  // 23-11-26 (Account redesign A): real titles + one entry per book. The old lookup missed the "t-…" id of the AWS
-  // book, so the page showed the raw id and no lesson total; the same book listed from two files showed twice.
-  const books = useMemo(() => accountBooks(modules.data), [modules.data]);
-  const titleOf = (module: string) => books.find((b) => b.module === module)?.title ?? module;
-
-  // The page opens on the book he studied LAST, not on whichever book the app happened to have open. Once per
-  // visit, and only after the overview answered; opening a book here is what the Book select below does too.
-  // `ready` holds back the per-book reads (insights, mastery, history) until the book is settled, so the page never
-  // fetches a book it is about to leave. A failed overview or library read settles it too.
-  const placed = useRef(false);
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (!open) { placed.current = false; setReady(false); return; }
-    if (placed.current) return;
-    if (overview.isError || modules.isError) { placed.current = true; setReady(true); return; }
-    if (!overview.isFetched || overview.isFetching || !books.length) return;
-    placed.current = true;
-    setReady(true);
-    const last = overview.data?.lastBook ? books.find((b) => b.module === overview.data?.lastBook) : undefined;
-    if (last && last.file !== activeBookFile && last.module !== openModule) openBook(last.file);
-  }, [open, overview.isFetched, overview.isFetching, overview.isError, modules.isError, overview.data?.lastBook, books, activeBookFile, openModule, openBook]);
-
-  const attempts = stats.data?.attempts ?? [];
-  const shownAttempts = attempts.slice(0, 5);
-  const moreAttempts = attempts.slice(5);
-  const attemptRow = (a: Stats['attempts'][number], i: number) => (
-    <li key={`${a.at}-${i}`} className="py-2 flex flex-wrap justify-between gap-2">
-      <span className="text-gray-200">{titleOf(a.module)} — {lessonLabel(a.block)}</span>
-      <span className={a.score === a.total ? 'text-green-400 font-semibold' : 'text-amber-400 font-semibold'}>
-        {a.score} / {a.total}
-        <span className="ml-3 font-normal text-gray-400">{when(a.at)}</span>
-      </span>
-    </li>
-  );
-
   return (
-    <>
-      <div className={CARD}>
-        <p className={EYEBROW}>Account{account.isOwner ? ' · Owner' : ''}</p>
-        <h1 id="account-title" className={PAGE_TITLE}>{account.displayName}</h1>
-        <p className="mt-2 text-sm text-gray-400">Signed in as <span id="account-username" className="text-white font-medium">{account.username}</span></p>
-        <OverviewTiles overview={overview.data} />
-        {overview.isError ? <p className="mt-4 text-sm text-red-300" role="alert">Could not load your numbers.</p> : null}
-        <button id="account-signout-btn" type="button" className={`mt-6 gap-2 ${OUTLINE_BTN}`} onClick={() => void signOut()}>
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12H3m0 0l4-4m-4 4l4 4M13 5h5a2 2 0 012 2v10a2 2 0 01-2 2h-5" />
-          </svg>
-          Sign out
-        </button>
-      </div>
+    <div className={PAGE_WRAP}>
+      <PageHeader eyebrow={`Account${account.isOwner ? ' · Owner' : ''}`} title={account.displayName} titleId="account-title"
+        lede={<>Signed in as <span id="account-username" className="text-white font-medium">{account.username}</span></>}
+        action={(
+          <button id="account-signout-btn" type="button" className={`gap-2 ${OUTLINE_BTN}`} onClick={() => void signOut()}>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12H3m0 0l4-4m-4 4l4 4M13 5h5a2 2 0 012 2v10a2 2 0 01-2 2h-5" />
+            </svg>
+            Sign out
+          </button>
+        )} />
 
-      <BooksOverview overview={overview.data} books={books} selected={openModule} loading={overview.isLoading} failed={overview.isError}
-        onPick={(module) => { const b = books.find((x) => x.module === module); if (b) openBook(b.file); }} />
-
-      <section id="account-insights" className={CARD} aria-labelledby="account-insights-title">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="account-insights-title" className={SECTION_TITLE}>Your learning</h2>
-          {books.length > 1 && (
-            <>
-              <label htmlFor="account-book" className="sr-only">Book</label>
-              <select id="account-book" className={SELECT} value={activeBookFile ?? ''} onChange={(e) => e.target.value && openBook(e.target.value)}>
-                {!activeBookFile && <option value="">{titleOf(openModule)}</option>}
-                {books.map((b) => <option key={b.module} value={b.file}>{b.title}</option>)}
-              </select>
-            </>
-          )}
-        </div>
-        <p className={`${BODY_MUTED} mb-2`}>{titleOf(openModule)}: what is weak, what is improving and where the time goes.</p>
-        <InsightsPanel moduleId={openModule} title={titleOf(openModule)} open={open && ready} onStartRun={() => onStartRun?.()} />
-      </section>
-
-      <section className={CARD} aria-labelledby="account-progress-title">
-        <h2 id="account-progress-title" className={SECTION_TITLE}>Your progress</h2>
-        <p className={`${BODY_MUTED} mb-6`}>Mastery per chapter, your latest lesson assessments and every answer. Only yours.</p>
-        {stats.isError ? <p className="text-sm text-red-300" role="alert">Could not load your numbers.</p> : null}
-        <h3 className={`mb-3 ${CAPTION}`}>Recent assessments</h3>
-        {stats.data && !attempts.length ? <p className="text-sm text-gray-400">No assessments finished yet.</p> : null}
-        <ul id="account-attempts" className="divide-y divide-gray-700 text-sm">
-          {shownAttempts.map(attemptRow)}
-        </ul>
-        {moreAttempts.length > 0 && (
-          <details id="account-attempts-more">
-            <summary className="cursor-pointer text-sm text-gray-200 min-h-[44px] flex items-center">Show {moreAttempts.length} more</summary>
-            <ul className="divide-y divide-gray-700 text-sm">{moreAttempts.map((a, i) => attemptRow(a, i + 5))}</ul>
-          </details>
-        )}
-        {onStartRun ? <ProgressPanel open={open && ready} onStartRun={onStartRun} showBookSelect={false} /> : null}
+      <section id="account-progress-link" className={CARD} aria-labelledby="account-progress-link-title">
+        <h2 id="account-progress-link-title" className={SECTION_TITLE}>Your study numbers</h2>
+        <p className={`${BODY_MUTED} mb-6`}>Today, streak, weak topics, time per topic, review schedule and the history of every answer now live on the Progress page.</p>
+        <button id="account-open-progress" type="button" className={OUTLINE_BTN} onClick={() => onOpenProgress?.()}>Open Progress</button>
       </section>
 
       <PasswordCard />
       {account.isOwner ? <AccountsAdmin /> : null}
-    </>
+    </div>
   );
 }

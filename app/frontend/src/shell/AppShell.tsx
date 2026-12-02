@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useModules } from '../data/queries';
 import { AccountScreen } from '../account/AccountScreen';
+import { ProgressScreen } from '../account/ProgressScreen';
 import { useBookContext } from '../state/BookProvider';
 import {
   bookPath,
@@ -56,8 +57,9 @@ import { SettingsScreen } from '../settings/SettingsScreen';
 import { AskPanel } from '../ask/AskPanel';
 import { useStudyActions } from './useStudyActions';
 import type { SetupMode } from '../quiz/QuizSetupScreen';
+import { PAGE_WRAP } from './ui';
 
-export type NavTab = 'home' | 'learn' | 'quiz' | 'generated' | 'settings' | 'account' | AddonId;
+export type NavTab = 'home' | 'learn' | 'quiz' | 'generated' | 'settings' | 'account' | 'progress' | AddonId;
 
 export type ScreenName =
   | 'loading'
@@ -68,6 +70,7 @@ export type ScreenName =
   | 'result'
   | 'quiz-setup'
   | 'account'
+  | 'progress'
   | AddonId;
 
 export function AppShell() {
@@ -85,6 +88,7 @@ export function AppShell() {
     if (initialRoute.kind === 'addon') return initialRoute.id;
     if (initialRoute.kind === 'lesson') return 'tutorial';
     if (initialRoute.kind === 'account') return 'account';
+    if (initialRoute.kind === 'progress') return 'progress';
     if (initialRoute.kind === 'settings') return 'settings';
     if (initialRoute.kind === 'library' && legacyHashCursor()) return 'tutorial';
     // 22-10-26: a practice run restored from the last page load (QuizProvider) opens where it stopped.
@@ -133,7 +137,7 @@ export function AppShell() {
   };
   const closeQuizSetup = () => setScreen(returnTo);
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
-    isAddonId(screen) ? screen : screen === 'quiz' ? (state.scope === 'ai' ? 'generated' : 'quiz') : screen === 'tutorial' ? 'learn' : screen === 'account' ? 'account' : screen === 'settings' ? 'settings' : 'home',
+    isAddonId(screen) ? screen : screen === 'quiz' ? (state.scope === 'ai' ? 'generated' : 'quiz') : screen === 'tutorial' ? 'learn' : screen === 'account' ? 'account' : screen === 'progress' ? 'progress' : screen === 'settings' ? 'settings' : 'home',
   );
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -254,6 +258,7 @@ export function AppShell() {
   useEffect(() => {
     let desired: string | null = null;
     if (screen === 'account') desired = '/account';
+    else if (screen === 'progress') desired = '/progress';
     else if (screen === 'settings') desired = '/settings';
     else if (isAddonId(screen)) desired = '/' + addonById(screen).segment;
     else if (!slugResolved || !activeBookFile || !data || !ready) return;
@@ -276,7 +281,7 @@ export function AppShell() {
   useEffect(() => {
     const onPop = () => {
       const route = parseRoute();
-      if (route.kind === 'account' || route.kind === 'settings') {
+      if (route.kind === 'account' || route.kind === 'progress' || route.kind === 'settings') {
         setActiveTab(route.kind);
         setScreen(route.kind);
         return;
@@ -379,6 +384,7 @@ export function AppShell() {
           if (tab === 'generated') openQuizSetup('generate');
           if (tab === 'settings') setScreen('settings');
           if (tab === 'account') setScreen('account');
+          if (tab === 'progress') setScreen('progress');
           if (isAddonId(tab)) setScreen(tab);
           // ⛔ THE NARROW-VIEWPORT menu closes on a nav choice — `if (!isWideMenu())` is the
           //    legacy's own guard (app.js:3487-3490) and dropping it is D-8. See
@@ -545,11 +551,16 @@ export function AppShell() {
         </Screen>
 
         {/* ⚑ Phase 06a — the Account page (ruling R25). Same frame as Settings. */}
-        <Screen id="account-screen" visible={screen === 'account'} className="w-full max-w-5xl mx-auto space-y-6">
-          <AccountScreen open={screen === 'account'} onStartRun={() => showQuizFor('other')} />
+        {/* 02-12-26: the study numbers moved from Account to their own page (Progress). Account = who you are. */}
+        <Screen id="progress-screen" visible={screen === 'progress'} className={PAGE_WRAP}>
+          <ProgressScreen open={screen === 'progress'} onStartRun={() => showQuizFor('other')} />
         </Screen>
 
-        <Screen id="settings-screen" visible={screen === 'settings'} className="w-full max-w-5xl mx-auto space-y-6">
+        <Screen id="account-screen" visible={screen === 'account'} className={PAGE_WRAP}>
+          <AccountScreen open={screen === 'account'} onOpenProgress={() => { setActiveTab('progress'); setScreen('progress'); }} />
+        </Screen>
+
+        <Screen id="settings-screen" visible={screen === 'settings'} className={PAGE_WRAP}>
           <SettingsScreen open={screen === 'settings'} />
         </Screen>
 

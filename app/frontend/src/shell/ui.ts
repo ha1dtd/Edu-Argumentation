@@ -54,3 +54,22 @@ export const BODY_MUTED = 'mt-2 text-sm text-gray-400';
 
 /** The KPI tile caption / table header scale on the home page, verbatim. */
 export const CAPTION = 'text-xs uppercase tracking-wider text-gray-400';
+
+// ── 02-12-26 REDESIGN (all pages): the shared page vocabulary. Same strings every screen uses; nothing here is a new
+//    colour, font or size — they are the Account page's approved ones, named once. design: /var/tmp/pcstudy/redesign-all/design.md
+/** The frame of every non-reader page (Progress, Account, Settings, Q&A, Live): one centred column, 24 px between blocks. */
+export const PAGE_WRAP = 'w-full max-w-5xl mx-auto space-y-6';
+
+/** A number tile / row card INSIDE a card (the Account tiles): dark well, 1px border. */
+export const TILE = 'rounded-lg border border-gray-700 bg-gray-900 p-4 min-w-0';
+
+/** An empty / not-yet state inside a card. One look: muted text in a dashed well. */
+export const EMPTY = 'rounded-lg border border-dashed border-gray-700 p-4 text-sm text-gray-400';
+
+/** Helper line under a field. */
+export const HINT = 'mt-2 text-xs leading-5 text-gray-400';
+
+/** In-page section switch (Progress): a row of 44 px pills; the chosen one is the brand red outline. */
+export const PILL = 'inline-flex items-center justify-center min-h-[44px] px-2 sm:px-4 rounded-lg border text-xs sm:text-sm font-semibold uppercase tracking-wider transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600';
+export const PILL_ON = 'border-brand-600 bg-brand-600/15 text-white';
+export const PILL_OFF = 'border-gray-600 text-gray-300 hover:border-brand-600 hover:text-white';

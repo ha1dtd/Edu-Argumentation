@@ -7,7 +7,7 @@
 //     /<book>/<unit>-<n>/                        chapter n, first lesson
 //     /<book>/<unit>-<n>/<m>-<title-slug>        chapter n, lesson m
 //     /<book>/<unit>-<n>/<m>-<title-slug>/quiz   that lesson's assessment
-//     /account · /settings · /login
+//     /account · /progress · /settings · /login   (/progress: 02-12-26, the study numbers that used to sit on /account)
 //
 // ⛔ THE NUMBERS RESOLVE, THE WORDS ARE COSMETIC. `<unit>` and `<title-slug>` are read back for
 //    nothing — a stale or mistyped slug still opens lesson m of chapter n, and the app then REPLACES
@@ -33,7 +33,7 @@ export const BOOK_SLUGS: Readonly<Record<string, string>> = {
 };
 
 /** Paths that are app screens, never a book slug. */
-const RESERVED = new Set(['account', 'settings', 'login', 'api', 'book', 'data', 'assets', 'favicon.svg', 'lab', ...ADDON_SEGMENTS]);  // 'lab': the Lab add-on at /lab/ (R27, 24-09-26) · add-on segments (study-rooms-qna P1): a book slug can never shadow an add-on
+const RESERVED = new Set(['account', 'progress', 'settings', 'login', 'api', 'book', 'data', 'assets', 'favicon.svg', 'lab', ...ADDON_SEGMENTS]);  // 'lab': the Lab add-on at /lab/ (R27, 24-09-26) · add-on segments (study-rooms-qna P1): a book slug can never shadow an add-on
 
 export function slugify(text: string, max = 60): string {
   return String(text || '')
@@ -71,6 +71,7 @@ export type Route =
   | { kind: 'book'; slug: string }
   | { kind: 'lesson'; slug: string; chapter: number; lesson: number | null; quiz: boolean }
   | { kind: 'account' }
+  | { kind: 'progress' }
   | { kind: 'settings' }
   | { kind: 'addon'; id: AddonId }
   | { kind: 'login' }
@@ -88,6 +89,7 @@ export function parseRoute(pathname: string = window.location.pathname): Route {
   if (!parts.length) return { kind: 'library' };
   const [head, unit, lesson, tail, ...rest] = parts;
   if (parts.length === 1 && head === 'account') return { kind: 'account' };
+  if (parts.length === 1 && head === 'progress') return { kind: 'progress' };
   if (parts.length === 1 && head === 'settings') return { kind: 'settings' };
   if (parts.length === 1 && ADDON_SEGMENTS.has(head)) return { kind: 'addon', id: addonBySegment(head).id as AddonId };
   if (parts.length === 1 && head === 'login') return { kind: 'login' };

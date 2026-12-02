@@ -181,7 +181,10 @@ function ScheduleBlock({ data }: { data: AccountInsights }) {
   );
 }
 
-export function InsightsPanel({ moduleId, title, open, onStartRun }: { moduleId: string; title: string; open: boolean; onStartRun: () => void }) {
+/** 02-12-26: the Progress page shows the blocks in two tabs. `learning` = weak / improving / activity; `time` = time spent + review schedule; no `part` = all of them (as before). */
+export type InsightsPart = 'learning' | 'time';
+
+export function InsightsPanel({ moduleId, title, open, onStartRun, part }: { moduleId: string; title: string; open: boolean; onStartRun: () => void; part?: InsightsPart }) {
   const query = useAccountInsights(moduleId, open);
   const { moduleId: openModule, quizBank } = useBookContext();
   const { dispatch } = useQuiz();
@@ -205,7 +208,8 @@ export function InsightsPanel({ moduleId, title, open, onStartRun }: { moduleId:
   if (!hasData) return <p id="insights-empty" className="mt-6 text-sm text-gray-400">No answers in {title} yet. Practise a chapter and your weak spots, trend and time appear here.</p>;
   const topicWord = d.areaKind === 'domain' ? 'domains' : 'topics';
   return (
-    <div id="insights-body" data-module={moduleId}>
+    <div id="insights-body" data-module={moduleId} className="[&>div:first-child]:mt-6">
+      {part !== 'time' && (<>
       <Block id="insights-weak" title={`What is weak`}>
         <p className={BODY_MUTED}>
           Lowest accuracy first, {topicWord} with at least {d.minAnswers} answers. {plural(d.currentlyWrong, 'question')} in this book are wrong right now (your latest answer to them was wrong).
@@ -256,8 +260,12 @@ export function InsightsPanel({ moduleId, title, open, onStartRun }: { moduleId:
         <div className="mt-6"><WeekTrend weeks={d.weeks} /></div>
       </Block>
 
+      </>)}
+
+      {part !== 'learning' && (<>
       <TimeBlock time={d.time} />
       <ScheduleBlock data={d} />
+      </>)}
     </div>
   );
 }
