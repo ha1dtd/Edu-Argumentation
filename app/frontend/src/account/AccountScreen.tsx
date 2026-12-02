@@ -159,15 +159,15 @@ function AccountsAdmin() {
       <div className="overflow-x-auto">
         <table id="account-list" className="w-full text-sm text-left">
           <thead className={CAPTION}>
-            <tr><th className="py-2 pr-4">Username</th><th className="py-2 pr-4">Name</th><th className="py-2 pr-4">Role</th><th className="py-2 pr-4">Claude access</th><th className="py-2">Created</th></tr>
+            <tr><th className="py-2 pr-3 sm:pr-4">Username</th><th className="hidden sm:table-cell py-2 pr-4">Name</th><th className="py-2 pr-3 sm:pr-4">Role</th><th className="py-2 pr-3 sm:pr-4">Claude access</th><th className="hidden md:table-cell py-2">Created</th></tr>
           </thead>
           <tbody className="text-gray-200">
             {(accounts.data?.accounts ?? []).map((row) => (
               <tr key={row.id} className="border-t border-gray-700" data-account={row.username}>
-                <td className="py-2 pr-4 font-medium">{row.username}</td>
-                <td className="py-2 pr-4">{row.displayName}</td>
-                <td className="py-2 pr-4">{row.isOwner ? 'Owner' : 'Reader'}</td>
-                <td className="py-2 pr-4">
+                <td className="py-2 pr-3 sm:pr-4 font-medium break-all">{row.username}</td>
+                <td className="hidden sm:table-cell py-2 pr-4">{row.displayName}</td>
+                <td className="py-2 pr-3 sm:pr-4">{row.isOwner ? 'Owner' : 'Reader'}</td>
+                <td className="py-2 pr-3 sm:pr-4">
                   <button type="button" role="switch" aria-checked={row.claudeAccess ? 'true' : 'false'}
                     aria-label={`Claude access for ${row.username}`} data-claude-toggle={row.username}
                     disabled={toggling === row.username} onClick={() => void toggleClaude(row)}
@@ -177,7 +177,7 @@ function AccountsAdmin() {
                     {row.claudeAccess ? 'On' : 'Off'}
                   </button>
                 </td>
-                <td className="py-2 text-gray-400">{when(row.createdAt)}</td>
+                <td className="hidden md:table-cell py-2 text-gray-400">{when(row.createdAt)}</td>
               </tr>
             ))}
           </tbody>
