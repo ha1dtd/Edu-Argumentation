@@ -509,7 +509,7 @@ export function AppShell() {
             providerReady={actions.providerReady}
           />
         </Screen>
-        <HomeKpis hidden={screen === 'loading'} />
+        <HomeKpis hidden={screen === 'loading'} onOpenProgress={() => { setActiveTab('progress'); setScreen('progress'); }} />
         <LibrarySection hidden={screen === 'loading'} />
       </div>
       </div>

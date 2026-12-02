@@ -14,6 +14,7 @@
 //    a value prop empties that selector.
 // ⚠ The picker is MULTI-SELECT WITH DESELECT, and the chosen set is REMEMBERED per mode
 //   (practice / generate) across visits.
+import { ACCENT_BTN } from '../shell/ui';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBookContext } from '../state/BookProvider';
@@ -465,7 +466,7 @@ export function QuizSetupScreen({ mode, open, onStart, onCancel, actions }: Quiz
                   type="button"
                   disabled={!aiPool.length}
                   onClick={practiseSaved}
-                  className="min-h-[44px] px-6 rounded-lg border border-brand-600 text-white hover:bg-brand-600 text-sm font-bold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                  className={ACCENT_BTN}
                 >
                   Practice saved
                 </button>
@@ -474,7 +475,7 @@ export function QuizSetupScreen({ mode, open, onStart, onCancel, actions }: Quiz
                   type="button"
                   disabled={dueCount === 0}
                   onClick={startReview}
-                  className="min-h-[44px] px-6 rounded-lg border border-brand-600 text-white hover:bg-brand-600 text-sm font-bold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                  className={ACCENT_BTN}
                 >
                   Review due ({dueCount})
                 </button>
@@ -485,7 +486,7 @@ export function QuizSetupScreen({ mode, open, onStart, onCancel, actions }: Quiz
                 id="setup-review-btn"
                 type="button"
                 onClick={startReview}
-                className="min-h-[44px] px-6 rounded-lg border border-brand-600 text-white hover:bg-brand-600 text-sm font-bold uppercase tracking-wider transition-colors"
+                className={ACCENT_BTN}
               >
                 Review due ({dueCount})
               </button>
@@ -679,7 +680,7 @@ function ExamRow({
           </>
         ) : (
           !preview.isDefault && (
-            <button id="exam-start-btn" type="button" className="min-h-[44px] px-6 rounded-lg border border-brand-600 text-white hover:bg-brand-600 text-sm font-bold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600" onClick={() => void start(false)}>
+            <button id="exam-start-btn" type="button" className={ACCENT_BTN} onClick={() => void start(false)}>
               Start exam
             </button>
           )
@@ -689,7 +690,7 @@ function ExamRow({
         <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
           <SizePicker id="exam-questions" label="Questions" unit="questions" value={questions} min={minQ} max={maxQ} step={EXAM_QUESTIONS.step} onChange={setQuestions} />
           <SizePicker id="exam-minutes" label="Minutes" unit="minutes" value={minutes} min={EXAM_MINUTES.min} max={maxM} step={EXAM_MINUTES.step} onChange={setMinutes} />
-          <button id="exam-start-btn" type="button" className="min-h-[44px] px-6 rounded-lg border border-brand-600 text-white hover:bg-brand-600 text-sm font-bold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600" onClick={() => void start(false)}>
+          <button id="exam-start-btn" type="button" className={ACCENT_BTN} onClick={() => void start(false)}>
             Start exam
           </button>
         </div>

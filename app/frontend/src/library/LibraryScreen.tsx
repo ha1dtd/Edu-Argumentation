@@ -19,7 +19,7 @@ import { useLibrary } from '../state/LibraryProvider';
 import { useProgressContext } from '../state/ProgressProvider';
 import { nextLesson } from '../state/theoryNav';
 import { BookCard } from './BookCard';
-import { OUTLINE_BTN, PRIMARY_BTN } from '../shell/ui';
+import { CAPTION, CARD, OUTLINE_BTN, PRIMARY_BTN, SECTION_TITLE, TILE } from '../shell/ui';
 
 /** plural(count, word) — ported verbatim. toLocaleString is the legacy's: "1,550 questions". */
 function plural(count: number, word: string): string {
@@ -131,9 +131,10 @@ export function WelcomeCard({ onOpenReader, onPractice, onGenerate, aiReady, pro
   );
 }
 
-/** renderHomeKpis (app.js:405) — across-the-library totals. */
+/** renderHomeKpis (app.js:405) — across-the-library totals.
+ *  02-12-26 redesign: the same card + tile look as the Progress page (TILE, CAPTION, SECTION_TITLE), and a button to Progress. */
 /** `hidden`: the AI-Quiz loading state hides the home widgets (user, 24-09-26) — see AppShell. */
-export function HomeKpis({ hidden = false }: { hidden?: boolean } = {}) {
+export function HomeKpis({ hidden = false, onOpenProgress }: { hidden?: boolean; onOpenProgress?: () => void } = {}) {
   const { books } = useLibrary();
   const sum = (key: 'lessons' | 'chapters' | 'questions') =>
     books.reduce((total, book) => total + (Number(book[key]) || 0), 0);
@@ -142,34 +143,38 @@ export function HomeKpis({ hidden = false }: { hidden?: boolean } = {}) {
   const percent = lessons ? Math.round((done / lessons) * 100) : 0;
   const started = books.filter((book) => (Number(book.done) || 0) > 0).length;
   const furthest = [...books].sort((a, b) => (Number(b.done) || 0) - (Number(a.done) || 0))[0];
+  const VALUE = 'mt-1 text-2xl font-light text-white tabular-nums';
 
   return (
-    <section id="home-kpis" className={books.length && !hidden ? 'mt-10' : 'hidden-view mt-10'} aria-labelledby="home-kpis-heading">
-      <h2 id="home-kpis-heading" className="text-2xl text-white font-light mb-4">Your progress</h2>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-gray-700 bg-gray-800 px-5 py-4">
-          <p className="text-xs uppercase tracking-wider text-gray-400">Lessons done</p>
-          <p id="kpi-lessons" className="mt-1 text-3xl text-white font-bold tabular-nums">{`${done}`}</p>
+    <section id="home-kpis" className={books.length && !hidden ? `mt-6 ${CARD}` : `hidden-view mt-6 ${CARD}`} aria-labelledby="home-kpis-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h2 id="home-kpis-heading" className={SECTION_TITLE}>Your progress</h2>
+        {onOpenProgress ? <button id="home-open-progress" type="button" className={OUTLINE_BTN} onClick={onOpenProgress}>Open Progress</button> : null}
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className={TILE}>
+          <p className={CAPTION}>Lessons done</p>
+          <p id="kpi-lessons" className={VALUE}>{`${done}`}</p>
           <div className="mt-3 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden">
             <div id="kpi-lessons-bar" className="h-full rounded-full bg-brand-600" style={{ width: `${percent}%` }} />
           </div>
           <p id="kpi-lessons-sub" className="mt-2 text-xs text-gray-400 tabular-nums">{`of ${lessons} · ${percent}%`}</p>
         </div>
-        <div className="rounded-2xl border border-gray-700 bg-gray-800 px-5 py-4">
-          <p className="text-xs uppercase tracking-wider text-gray-400">Books</p>
-          <p id="kpi-books" className="mt-1 text-3xl text-white font-bold tabular-nums">{`${books.length}`}</p>
+        <div className={TILE}>
+          <p className={CAPTION}>Books</p>
+          <p id="kpi-books" className={VALUE}>{`${books.length}`}</p>
           <p id="kpi-books-sub" className="mt-2 text-xs text-gray-400 tabular-nums">
             {started ? `${started} started` : 'none started yet'}
           </p>
         </div>
-        <div className="rounded-2xl border border-gray-700 bg-gray-800 px-5 py-4">
-          <p className="text-xs uppercase tracking-wider text-gray-400">Chapters</p>
-          <p id="kpi-chapters" className="mt-1 text-3xl text-white font-bold tabular-nums">{`${sum('chapters')}`}</p>
+        <div className={TILE}>
+          <p className={CAPTION}>Chapters</p>
+          <p id="kpi-chapters" className={VALUE}>{`${sum('chapters')}`}</p>
           <p className="mt-2 text-xs text-gray-400">across the library</p>
         </div>
-        <div className="rounded-2xl border border-gray-700 bg-gray-800 px-5 py-4">
-          <p className="text-xs uppercase tracking-wider text-gray-400">Questions</p>
-          <p id="kpi-questions" className="mt-1 text-3xl text-white font-bold tabular-nums">{sum('questions').toLocaleString()}</p>
+        <div className={TILE}>
+          <p className={CAPTION}>Questions</p>
+          <p id="kpi-questions" className={VALUE}>{sum('questions').toLocaleString()}</p>
           <p className="mt-2 text-xs text-gray-400">available to practise</p>
         </div>
       </div>
@@ -194,9 +199,9 @@ export function LibrarySection({ hidden = false }: { hidden?: boolean } = {}) {
   const importHref = '/importer/';
 
   return (
-    <section id="services-section" className={hidden ? 'hidden-view mt-10' : 'mt-10'} aria-labelledby="library-heading">
+    <section id="services-section" className={hidden ? 'hidden-view mt-6' : 'mt-6'} aria-labelledby="library-heading">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h2 id="library-heading" className="text-2xl text-white font-light">Library</h2>
+        <h2 id="library-heading" className={SECTION_TITLE}>Library</h2>
         <div className="flex flex-wrap gap-2">
           <a
             id="import-book-link"

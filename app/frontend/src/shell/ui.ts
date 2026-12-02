@@ -69,6 +69,10 @@ export const EMPTY = 'rounded-lg border border-dashed border-gray-700 p-4 text-s
 /** Helper line under a field. */
 export const HINT = 'mt-2 text-xs leading-5 text-gray-400';
 
+/** The brand-outlined secondary button of the Practice / AI-Quiz sheet (Review due, Practice saved, Start exam), verbatim. */
+export const ACCENT_BTN =
+  'min-h-[44px] px-6 rounded-lg border border-brand-600 text-white hover:bg-brand-600 text-sm font-bold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent';
+
 /** In-page section switch (Progress): a row of 44 px pills; the chosen one is the brand red outline. */
 export const PILL = 'inline-flex items-center justify-center min-h-[44px] px-2 sm:px-4 rounded-lg border text-xs sm:text-sm font-semibold uppercase tracking-wider transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600';
 export const PILL_ON = 'border-brand-600 bg-brand-600/15 text-white';
