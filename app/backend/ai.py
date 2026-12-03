@@ -33,6 +33,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import content
+import examstyle
 from settings import ProviderConfig, store_path
 from store import MODULE_ID
 
@@ -271,25 +272,63 @@ def parse_quiz_json(content: str) -> Any:
 
 
 def valid_question(question: Any) -> bool:
+    """Shape check. A question is either single-answer (four options, `correct` one position) or, since the
+    exam-style quiz (03-12-26), choose-two (five options, `correct` an ascending list of two positions - the
+    same contract the frontend already grades, see quiz/multiAnswer.ts)."""
     if not isinstance(question, dict):
         return False
     options, explanations, correct = question.get("options"), question.get("explanations"), question.get("correct")
-    return (
-        isinstance(question.get("question"), str) and bool(question["question"].strip())
-        and isinstance(options, list) and len(options) == 4 and all(isinstance(value, str) and value.strip() for value in options)
-        and isinstance(explanations, list) and len(explanations) == 4 and all(isinstance(value, str) for value in explanations)
-        and isinstance(correct, int) and not isinstance(correct, bool) and correct in range(4)
-    )
+    if not (isinstance(question.get("question"), str) and question["question"].strip()
+            and isinstance(options, list) and all(isinstance(value, str) and value.strip() for value in options)):
+        return False
+    if not (isinstance(explanations, list) and len(explanations) == len(options)
+            and all(isinstance(value, str) for value in explanations)):
+        return False
+    if len(options) == 4:
+        return isinstance(correct, int) and not isinstance(correct, bool) and correct in range(4)
+    if len(options) == 5:
+        return (isinstance(correct, list) and len(correct) == 2
+                and all(isinstance(value, int) and not isinstance(value, bool) and value in range(5) for value in correct)
+                and correct[0] < correct[1])
+    return False
 
 
-def provider_questions(config: ProviderConfig, chapter_title: str, source: str, count: int, exact: bool = True) -> list[dict[str, Any]]:
+_COPY_CACHE: dict[str, tuple[dict[str, Any], examstyle.CopyIndex]] = {}
+
+
+def copy_index_for(book: str | None) -> examstyle.CopyIndex:
+    """The community questions of a book, indexed for the near-copy check (cached per loaded module)."""
+    module = load_module(None, book)
+    key = str(book)
+    cached = _COPY_CACHE.get(key)
+    if cached and cached[0] is module:
+        return cached[1]
+    index = examstyle.CopyIndex(module.get("quizData") or [])
+    _COPY_CACHE[key] = (module, index)
+    return index
+
+
+def resolve_style(book: str | None, requested: Any = None) -> str:
+    """"exam" for the CLF-C02 book (or when asked for), else "learning"."""
+    return examstyle.style_for(load_module(None, book).get("moduleId"), requested)
+
+
+def provider_questions(config: ProviderConfig, chapter_title: str, source: str, count: int, exact: bool = True,
+                       style: str = "learning", copy_index: examstyle.CopyIndex | None = None,
+                       report: list[str] | None = None) -> list[dict[str, Any]]:
     """Ask the model for `count` questions on one theory block.
 
     exact=True (the per-block quiz) rejects the whole answer on any defect.
     exact=False (a fresh quiz, many calls) keeps the valid questions and drops the
     rest, so one malformed item does not throw away a whole paid call.
+
+    style="exam" (03-12-26, the CLF-C02 default): the exam-style prompt in examstyle.py. The model is asked for a
+    few spare questions, and every question must pass the exam-style checks and the near-copy check against the
+    book's imported community questions; failures are dropped (reasons appended to `report` when given).
     """
-    instruction = (
+    exam = style == "exam"
+    asked = count + (1 if count < 10 else 2) if exam else count
+    instruction = examstyle.exam_instruction(asked, 0 if asked < 4 else (2 if asked >= 10 else 1)) if exam else (
         f"Create exactly {count} multiple-choice study questions using only the supplied theory. "
         "Do not invent facts or refer to material outside it. Return a JSON object with a questions array. "
         "Every question needs question (string), options (exactly four strings), correct (zero-based index), "
@@ -298,7 +337,7 @@ def provider_questions(config: ProviderConfig, chapter_title: str, source: str, 
     body: dict[str, Any] = {
         "model": config.model,
         "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": f"Chapter: {chapter_title}\n\nTheory block:\n{source}"}],
-        "temperature": 0.3,
+        "temperature": 0.6 if exam else 0.3,
         # Streamed on purpose. Measured 15-09-26 through 9router's `edu-arg` combo:
         # a non-streamed request returned HTTP 200 with `"content": ""` (the router
         # translates to the provider's responses API and loses the text), while the
@@ -326,6 +365,30 @@ def provider_questions(config: ProviderConfig, chapter_title: str, source: str, 
     questions = parsed.get("questions") if isinstance(parsed, dict) else None
     if not isinstance(questions, list):
         raise ValueError("Provider returned an invalid quiz response.")
+    if exam:
+        # Spares were requested, so a short or partly rejected answer is normal: keep what passes.
+        kept = []
+        for question in questions:
+            if not valid_question(question):
+                if report is not None:
+                    report.append("invalid shape")
+                continue
+            problems = examstyle.exam_defects(question)
+            if problems:
+                if report is not None:
+                    report.append("not exam style: " + ", ".join(problems))
+                continue
+            if copy_index is not None:
+                copied, why = examstyle.near_copy(question, copy_index)
+                if copied:
+                    if report is not None:
+                        report.append("near-copy: " + why)
+                    continue
+            kept.append(question)
+        kept = kept[:count]
+        if not kept:
+            raise ValueError("Provider returned no usable questions.")
+        return [shuffled_question(q) for q in kept]
     if exact:
         if len(questions) != count:
             raise ValueError("Provider did not return the requested number of questions.")
@@ -344,37 +407,59 @@ def shuffled_question(question: dict[str, Any]) -> dict[str, Any]:
     run on 15-09-26 had it at option A 13 times. Unshuffled, a learner can score well
     by always picking A.
     """
-    order = list(range(4))
+    order = list(range(len(question["options"])))
     secrets.SystemRandom().shuffle(order)
+    correct = question["correct"]
+    # choose-two: carry both right positions and keep the list ascending (the grader's contract)
+    shuffled_correct = sorted(order.index(value) for value in correct) if isinstance(correct, list) else order.index(correct)
     return {
         "question": question["question"].strip(),
         "options": [question["options"][index].strip() for index in order],
-        "correct": order.index(question["correct"]),
+        "correct": shuffled_correct,
         "explanations": [question["explanations"][index].strip() for index in order],
     }
 
 
 def fresh_questions(config: ProviderConfig, root: Path, count: int,
-                    blocks: set[tuple[int, int]] | None = None, name: str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+                    blocks: set[tuple[int, int]] | None = None, name: str | None = None,
+                    style: str | None = None, report: list[str] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
     """Write a new quiz with the model from randomly chosen book sections.
 
     Sections are drawn without replacement; a couple of spares are held back so a
     section whose call fails is replaced instead of shrinking the quiz. Returns the
     questions (shuffled) and the error messages of any calls that failed.
     """
+    module = load_module(root, name)
+    style = examstyle.style_for(module.get("moduleId"), style)
     pool = all_theory_blocks(root, name)
     if blocks:
         # The learner ticked chapters and blocks on the quiz setup screen (17-09-26).
         pool = [target for target in pool if target in blocks]
     rng = secrets.SystemRandom()
     needed = -(-count // QUESTIONS_PER_SECTION)
-    picks = rng.sample(pool, min(len(pool), needed + SPARE_SECTIONS))
+    sample_size = min(len(pool), needed + SPARE_SECTIONS)
+    index = None
+    if style == "exam":
+        # Practice sets only hold a header (their questions are quizData), so never draw from them; spread the
+        # draw over the CLF-C02 domains by their exam weight (24/30/34/12) when the book is the CLF book.
+        sections = module["tutorialData"]["sections"]
+        pool = [target for target in pool if examstyle.is_study_chapter(sections[target[0] - 1].get("title", ""))]
+        if not pool:
+            raise ValueError("That book has no lesson text to write questions from.")
+        sample_size = min(len(pool), needed + SPARE_SECTIONS)
+        weights = examstyle.domain_weights(module.get("moduleId"), sections, pool)
+        # weighted sample without replacement (Efraimidis-Spirakis): largest random()**(1/weight) first
+        keyed = sorted(zip(pool, weights), key=lambda pair: rng.random() ** (1.0 / pair[1]), reverse=True)
+        picks = [target for target, _ in keyed[:sample_size]]
+        index = copy_index_for(name)
+    else:
+        picks = rng.sample(pool, sample_size)
     plan = [(picks[index], min(QUESTIONS_PER_SECTION, count - index * QUESTIONS_PER_SECTION)) for index in range(min(needed, len(picks)))]
     spares = picks[len(plan):]
 
     def one(target: tuple[int, int], size: int) -> list[dict[str, Any]]:
         chapter_title, source = source_for_block(root, *target, name)
-        return provider_questions(config, chapter_title, source, size, exact=False)
+        return provider_questions(config, chapter_title, source, size, exact=False, style=style, copy_index=index, report=report)
 
     questions: list[dict[str, Any]] = []
     errors: list[str] = []

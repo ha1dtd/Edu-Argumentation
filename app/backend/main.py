@@ -808,6 +808,7 @@ def api_quiz_fresh(req: Posted = Depends(posted)) -> Response:
         payload = req.read_json()
         book = str(payload.get("module") or store.DEFAULT_MODULE)
         ai.load_module(None, book)
+        style = ai.resolve_style(book, payload.get("style"))
         count = int(payload.get("count", general["fresh_quiz_size"]))
         if not MIN_FRESH_QUESTIONS <= count <= MAX_FRESH_QUESTIONS:
             raise ValueError(f"A fresh quiz must have between {MIN_FRESH_QUESTIONS} and {MAX_FRESH_QUESTIONS} questions.")
@@ -824,7 +825,7 @@ def api_quiz_fresh(req: Posted = Depends(posted)) -> Response:
         return _json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
     # One fresh quiz is one learner action: one slot, however many provider calls it fans into.
     _quiz_take(req, now)
-    questions, errors = ai.fresh_questions(_routed(config, req.account, "arg"), None, count, blocks, book)
+    questions, errors = ai.fresh_questions(_routed(config, req.account, "arg"), None, count, blocks, book, style)
     if not questions:
         return _json(HTTPStatus.BAD_GATEWAY, {"error": errors[0] if errors else "The model returned no questions."})
     return _json(HTTPStatus.OK, {"questions": questions, "requested": count, "failed_calls": len(errors)})
@@ -851,7 +852,9 @@ def api_quiz(req: Posted = Depends(posted)) -> Response:
         if chapter < 1 or block < 1 or not 3 <= count <= MAX_QUESTIONS:
             raise ValueError("Chapter, block, or question count is invalid.")
         chapter_title, source = ai.source_for_block(None, chapter, block, book)
-        questions = ai.provider_questions(_routed(config, req.account, "arg"), chapter_title, source, count)
+        style = ai.resolve_style(book, payload.get("style"))
+        questions = ai.provider_questions(_routed(config, req.account, "arg"), chapter_title, source, count,
+                                          style=style, copy_index=ai.copy_index_for(book) if style == "exam" else None)
     except (ValueError, IndexError, KeyError, json.JSONDecodeError) as error:
         return _json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
     _quiz_take(req, now)
