@@ -779,7 +779,7 @@ def review_due_page(account_id: int, module: str, limit: int = SESSION_SIZE_DEFA
     kind = review_kind(kind)
     where = review_kind_sql(kind)
     limit = max(SESSION_SIZE_MIN, min(int(limit), SESSION_SIZE_MAX))
-    window = review_window_sql(review_budget(account_id, module))   # 23-11-26: two daily budgets
+    window = review_window_sql(review_budget(account_id, module), parked=review_parked(account_id, module))   # 23-11-26: two daily budgets; 03-12-26 + held practice
     rows = db.fetch_all(
         f"SELECT question_key, due_at, reps, lapses, body FROM {window}" + (f" WHERE {where}" if where else "")
         + " ORDER BY ord, is_ai, question_key LIMIT %s",
@@ -859,16 +859,17 @@ def review_stats(account_id: int, module: str, kind: str = "all") -> dict[str, A
 
     now = datetime.now(timezone.utc)
     day0 = study_day_start(now)
+    on_hold = _parked_in(review_parked(account_id, module))    # 03-12-26: held practice cards are not "due"
     edges = [day0 + timedelta(days=i) for i in range(1, 9)]     # end of today, end of day 1 .. end of day 7
     params: dict[str, Any] = {"a": account_id, "m": module, "end0": edges[0], "leech": LEECH_LAPSES, "day0": day0}
     windows = []
     for i in range(1, 8):
         params[f"lo{i}"], params[f"hi{i}"] = edges[i - 1], edges[i]
-        windows.append(f"count(*) FILTER (WHERE due_at >= %(lo{i})s AND due_at < %(hi{i})s) AS d{i}")
+        windows.append(f"count(*) FILTER (WHERE due_at >= %(lo{i})s AND due_at < %(hi{i})s AND NOT {on_hold}) AS d{i}")
     with db.connect() as conn:
         c = conn.execute(
-            "SELECT count(*) AS total, count(*) FILTER (WHERE due_at <= now()) AS due_now,"
-            " count(*) FILTER (WHERE due_at < %(end0)s) AS due_today,"
+            "SELECT count(*) AS total, count(*) FILTER (WHERE due_at <= now() AND NOT " + on_hold + ") AS due_now,"
+            " count(*) FILTER (WHERE due_at < %(end0)s AND NOT " + on_hold + ") AS due_today,"
             " count(*) FILTER (WHERE lapses >= %(leech)s) AS leeches,"
             " count(*) FILTER (WHERE created_at >= %(day0)s) AS new_today, "
             + ", ".join(windows) +
@@ -1547,7 +1548,31 @@ def review_budget(account_id: int, module: str, now: datetime | None = None) -> 
     return {"chapter": max(0, REVIEW_PER_DAY - int(done["chapter"])), "ai": max(0, REVIEW_AI_PER_DAY - int(done["ai"]))}
 
 
-def review_window_sql(budget: dict[str, int], held: bool = False) -> str:
+def review_parked(account_id: int, module: str) -> list[str]:
+    """Practice / flagged blocks whose topic chapter has no completed lesson block yet (practice_hold.py): their cards
+    are held out of the review window. [] for a book without practice sets (nothing changes there)."""
+    import db
+    import practice_hold
+
+    mapping = practice_hold.practice_blocks(module)
+    if not mapping:
+        return []
+    rows = db.fetch_all("SELECT DISTINCT block_id FROM progress WHERE account_id = %s AND module_id = %s", (account_id, module))
+    return practice_hold.parked_blocks(mapping, practice_hold.studied_chapters(r["block_id"] for r in rows))
+
+
+def _parked_in(parked: list[str] | None) -> str:
+    """SQL condition: the card's block is one of the parked blocks ("FALSE" when none). Block ids are validated
+    against ch<NN>-b<NN> here and inlined (no user input reaches it), like the budgets."""
+    import practice_hold
+
+    safe = [b for b in (parked or []) if practice_hold.BLOCK_ID.match(b)]
+    if not safe:
+        return "FALSE"
+    return "regexp_replace(question_key, '-q[0-9]+$', '') IN (" + ", ".join("'%s'" % b for b in safe) + ")"
+
+
+def review_window_sql(budget: dict[str, int], held: bool = False, parked: list[str] | None = None) -> str:
     """The due cards inside today's budgets (or, ``held=True``, the due cards waiting outside them), as a
     FROM-able subquery named ``w`` that takes TWO parameters (account_id, module). Columns: question_key,
     due_at, reps, lapses, body, is_ai, rk, pos, ord. Budgets are ints from review_budget, inlined."""
@@ -1558,37 +1583,43 @@ def review_window_sql(budget: dict[str, int], held: bool = False) -> str:
         "(SELECT p.*, pos::numeric / CASE WHEN is_ai THEN %d ELSE %d END AS ord FROM"
         " (SELECT r.*, row_number() OVER (PARTITION BY is_ai ORDER BY rk, question_key) AS pos FROM"
         f"  (SELECT question_key, due_at, reps, lapses, body, {REVIEW_IS_AI_SQL} AS is_ai, {REVIEW_RANK_SQL} AS rk"
-        "   FROM review_cards WHERE account_id = %%s AND module_id = %%s AND due_at <= now()) r) p"
+        f"   FROM review_cards WHERE account_id = %%s AND module_id = %%s AND due_at <= now() AND NOT {_parked_in(parked)}) r) p"
         f" WHERE {inside}) w"
     ) % (max(ai, 1), max(chapter, 1))
 
 
 def review_due_by_block(account_id: int, module: str) -> dict[str, Any]:
     """{blocks: [{block, due}] (due > 0 only, inside today's budgets), dueCount (chapter + AI shown),
-    held (chapter cards due but waiting for tomorrow), dailyCap (chapter), aiDueCount (AI cards shown, already
+    held (chapter cards due but waiting for tomorrow), practiceHeld (practice-set cards due but held until their
+    chapter is studied, 03-12-26), dailyCap (chapter), aiDueCount (AI cards shown, already
     inside dueCount), aiHeld, aiDailyCap, heldBlocks: [{block, count, oldestDueAt}] (due but waiting, per block,
     AI under "other"), upcoming: [{block, count, nextDueAt}] (not due yet), total}. One row per block, so a
     chapter is counted once however many of its cards fell due, on whatever days."""
     import db
 
     budget = review_budget(account_id, module)
+    parked = review_parked(account_id, module)    # 03-12-26: practice cards of chapters not studied yet are held
     rows = db.fetch_all(
         f"SELECT {REVIEW_BLOCK_SQL} AS block, count(*) AS due, count(*) FILTER (WHERE is_ai) AS ai"
-        f" FROM {review_window_sql(budget)} GROUP BY 1 ORDER BY min(ord), 1",
+        f" FROM {review_window_sql(budget, parked=parked)} GROUP BY 1 ORDER BY min(ord), 1",
         (account_id, module),
     )
     waiting = db.fetch_all(
         f"SELECT {REVIEW_BLOCK_SQL} AS block, count(*) AS n, min(due_at) AS oldest, count(*) FILTER (WHERE is_ai) AS ai"
-        f" FROM {review_window_sql(budget, held=True)} GROUP BY 1 ORDER BY min(due_at), 1",
+        f" FROM {review_window_sql(budget, held=True, parked=parked)} GROUP BY 1 ORDER BY min(due_at), 1",
         (account_id, module),
     )
+    practice_held = db.fetch_one(
+        f"SELECT count(*) AS n FROM review_cards WHERE account_id = %s AND module_id = %s AND due_at <= now() AND {_parked_in(parked)}",
+        (account_id, module),
+    ) or {"n": 0}
     counts = db.fetch_one(
         "SELECT count(*) AS total FROM review_cards WHERE account_id = %s AND module_id = %s",
         (account_id, module),
     ) or {"total": 0}
     later = db.fetch_all(
         f"SELECT {REVIEW_BLOCK_SQL} AS block, count(*) AS n, min(due_at) AS next_due FROM review_cards"
-        " WHERE account_id = %s AND module_id = %s AND due_at > now() GROUP BY 1 ORDER BY 1",
+        f" WHERE account_id = %s AND module_id = %s AND due_at > now() AND NOT {_parked_in(parked)} GROUP BY 1 ORDER BY 1",
         (account_id, module),
     )
     blocks = [{"block": r["block"], "due": int(r["due"])} for r in rows]
@@ -1596,6 +1627,7 @@ def review_due_by_block(account_id: int, module: str) -> dict[str, Any]:
     ai_shown = sum(int(r["ai"]) for r in rows)
     ai_held = sum(int(r["ai"]) for r in waiting)
     return {"blocks": blocks, "dueCount": shown, "held": sum(int(r["n"]) for r in waiting) - ai_held,
+            "practiceHeld": int(practice_held["n"]),
             "dailyCap": REVIEW_PER_DAY, "aiDueCount": ai_shown, "aiHeld": ai_held, "aiDailyCap": REVIEW_AI_PER_DAY,
             "heldBlocks": [{"block": r["block"], "count": int(r["n"]), "oldestDueAt": _stamp(r["oldest"])} for r in waiting],
             "upcoming": [{"block": r["block"], "count": int(r["n"]), "nextDueAt": _stamp(r["next_due"])} for r in later],
@@ -1611,7 +1643,7 @@ def review_due_in_blocks(account_id: int, module: str, blocks: list[str], limit:
     import db
 
     limit = max(1, min(int(limit), REVIEW_PICK_MAX))
-    window = review_window_sql(review_budget(account_id, module))   # the SAME window as review_due_by_block
+    window = review_window_sql(review_budget(account_id, module), parked=review_parked(account_id, module))   # the SAME window as review_due_by_block
     rows = db.fetch_all(
         f"SELECT question_key, due_at, reps, lapses, body FROM {window}"
         f" WHERE {REVIEW_BLOCK_SQL} = ANY(%s) ORDER BY ord, is_ai, question_key LIMIT %s",
