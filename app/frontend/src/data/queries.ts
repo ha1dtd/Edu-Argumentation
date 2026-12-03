@@ -146,6 +146,8 @@ export interface ReviewDueBlocks {
   aiDueCount?: number;
   aiHeld?: number;
   aiDailyCap?: number;
+  /** 03-12-26: practice-set cards due but held until their topic chapter has a completed lesson block (not counted in held). */
+  practiceHeld?: number;
   /** 23-11-26: cards due now but waiting (outside today's limits), per block, oldest due time. AI cards: block "other". */
   heldBlocks?: { block: string; count: number; oldestDueAt: string }[];
   /** Cards not due yet, per block, with the earliest due time (12-11-26: "when do they come back"). */

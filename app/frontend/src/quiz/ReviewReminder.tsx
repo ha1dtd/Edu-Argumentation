@@ -177,8 +177,15 @@ export function ReviewReminder({ visible, onStart }: ReviewReminderProps) {
   }, [chapters, blocksOf, blockIdOf, review.data]);
   const held = review.data?.held ?? 0;
   const aiHeld = review.data?.aiHeld ?? 0;
+  // 03-12-26: practice-set cards of a chapter he has not studied yet are held back (server: practice_hold.py).
+  const practiceHeld = review.data?.practiceHeld ?? 0;
   const heldLines = (
     <>
+      {practiceHeld > 0 && (
+        <p id="review-reminder-practice-held" className="mt-1 text-xs text-gray-400">
+          {practiceHeld} practice {practiceHeld === 1 ? 'question waits' : 'questions wait'} until you study {practiceHeld === 1 ? 'its' : 'their'} chapter.
+        </p>
+      )}
       {held > 0 && (
         <p id="review-reminder-held" className="mt-1 text-xs text-gray-400">
           {held} more {held === 1 ? 'is' : 'are'} waiting for tomorrow (daily limit {review.data?.dailyCap ?? 100}).
