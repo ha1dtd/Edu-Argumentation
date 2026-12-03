@@ -85,6 +85,9 @@ check("X3 all of the above is caught", "all/none of the above" in X.exam_defects
 check("X4 duplicate options are caught", "duplicate options" in X.exam_defects(single(options=["AWS Lambda", "aws lambda", "AWS Direct Connect", "Amazon Lightsail"])))
 bad = single(explanations=["Correct. a", "Correct. b", "Incorrect. c", "Incorrect. d"])
 check("X5 two Correct. marks on a single question are caught", any("explanations" in p for p in X.exam_defects(bad)))
+check("X7 (Select TWO.) in the stem must match a choose-two answer",
+      "stem and answer count disagree (Select TWO.)" in X.exam_defects(multi(question="Which are benefits of Amazon RDS compared with a self-managed database on EC2?"))
+      and "stem and answer count disagree (Select TWO.)" in X.exam_defects(single(question="Which AWS service runs code without servers? (Select TWO.)")))
 check("X6 too short a stem is caught", "stem length" in X.exam_defects(single(question="Which one?")))
 
 # --- C
@@ -118,7 +121,8 @@ def stub(questions):
     body = json.dumps({"choices": [{"message": {"content": json.dumps({"questions": questions})}}]}).encode()
     seen = {}
     def fake(request, timeout=0):
-        seen["body"] = json.loads(request.data)
+        seen.setdefault("body", json.loads(request.data))
+        seen["calls"] = seen.get("calls", 0) + 1
         return FakeResp(body)
     return fake, seen
 
@@ -148,14 +152,45 @@ fake, seen = stub([single()]); ai.urlopen = fake
 ai.provider_questions(Cfg, "Chapter 6", "lesson text", 1, exact=True)
 check("P6 learning prompt is the old one", seen["body"]["messages"][0]["content"].startswith("Create exactly 1 multiple-choice study questions using only the supplied theory."))
 
+def routed(first, review):
+    """stub: the reviewer call is the one whose system prompt starts with 'You are a strict reviewer'"""
+    def fake(request, timeout=0):
+        data = json.loads(request.data)
+        review_call = data["messages"][0]["content"].startswith("You are a strict reviewer")
+        payload = review if review_call else {"questions": first}
+        if payload is None:
+            raise OSError("reviewer down")
+        return FakeResp(json.dumps({"choices": [{"message": {"content": json.dumps(payload)}}]}).encode())
+    return fake
+
+
+good2 = single(question="A startup needs a managed relational database for its web app. Which AWS service should it use?",
+               options=["Amazon RDS", "Amazon S3", "AWS Lambda", "Amazon SQS"], explanations=["Correct. RDS is managed relational.", "Incorrect. S3 is object storage.", "Incorrect. Lambda runs code.", "Incorrect. SQS is queueing."])
+ai.urlopen = routed([single(), good2], {"verdicts": [{"n": 1, "ok": True, "reason": "fine"}, {"n": 2, "ok": False, "reason": "arguable second answer"}]})
+rep = []
+kept = ai.provider_questions(Cfg, "Chapter 6", "x", 2, exact=False, style="exam", copy_index=INDEX, report=rep)
+check("P7 a reviewer veto drops that question and says why", len(kept) == 1 and any(r.startswith("reviewer veto") for r in rep), "; ".join(rep))
+ai.urlopen = routed([single(), good2], None)
+rep = []
+kept = ai.provider_questions(Cfg, "Chapter 6", "x", 2, exact=False, style="exam", copy_index=INDEX, report=rep)
+check("P8 reviewer down -> questions kept, report says unreviewed", len(kept) == 2 and "review pass unavailable: questions kept unreviewed" in rep, "; ".join(rep))
+fake, seen = stub([single()]); ai.urlopen = fake
+ai.provider_questions(Cfg, "Chapter 6", "x", 1, exact=True)
+check("P9 learning style makes exactly one model call (no reviewer)", seen["calls"] == 1, str(seen["calls"]))
+fake, seen = stub([single()]); ai.urlopen = fake
+ai.provider_questions(Cfg, "Chapter 6", "x", 1, exact=False, style="exam", copy_index=INDEX)
+check("P10 exam style makes two model calls (write, review)", seen["calls"] == 2, str(seen["calls"]))
+
 # --- D : the draw
 picked_chapters = []
+all_titles = []
 seen_titles = []
 real_provider = ai.provider_questions
 
 
 def fake_provider(config, chapter_title, source, size, exact=True, style="learning", copy_index=None, report=None):
     picked_chapters.append(chapter_title)
+    all_titles.append(chapter_title)
     return [single() for _ in range(size)]
 
 
@@ -170,6 +205,16 @@ for _ in range(600):
         n = int(title.split(":")[0].split()[-1]) if title.startswith("Chapter") else 0
         domains[X.CLF_CHAPTER_DOMAIN.get(n, 0)] = domains.get(X.CLF_CHAPTER_DOMAIN.get(n, 0), 0) + 1
     assert all(t.startswith("Chapter") for t in picked_chapters), picked_chapters
+sizes = []
+_prev = ai.provider_questions
+ai.provider_questions = lambda c, t, s, size, **kw: (sizes.append(size), _prev(c, t, s, size, **kw))[1]
+ai.fresh_questions(Cfg, None, 20, None, CLF)
+check("D4 exam quiz asks 3 questions per lesson block (7 calls for 20), learning keeps 5", max(sizes) == 3 and len(sizes) == 7, str(sizes))
+sizes.clear()
+ai.fresh_questions(Cfg, None, 20, None, "geron-homl3-nonexistent-style-test", "learning")
+check("D5 learning style still asks 5 per block (4 calls for 20)", max(sizes) == 5 and len(sizes) == 4, str(sizes))
+ai.provider_questions = _prev
+check("D6 chapter 1 (Foundations) is never drawn for the CLF book", all(not t.startswith("Chapter 1:") for t in all_titles), "")
 check("D1 never a Practice/Flagged chapter in 600 draws", True)
 total = sum(domains.get(k, 0) for k in (1, 2, 3, 4))
 shares = {k: domains.get(k, 0) / total for k in (1, 2, 3, 4)}

@@ -23,6 +23,8 @@ from typing import Any
 
 EXAM_STYLE_BOOKS = frozenset({"t-clf-c02-cloud-practitioner"})
 STYLES = ("exam", "learning")
+EXAM_SKIP_CHAPTERS = {"t-clf-c02-cloud-practitioner": frozenset({1})}   # Foundations is generic computing, not AWS exam content
+EXAM_QUESTIONS_PER_SECTION = 3   # fewer per lesson block than the learning quiz (5): a 20-question quiz then spans ~7 topics
 
 # --- near-copy thresholds (calibrated on the imported bank, see the exam-style report) ----------------------
 # A stem is compared as a word sequence (difflib ratio), so dropped or swapped words do not hide a copy.
@@ -121,9 +123,19 @@ def exam_instruction(count: int, choose_two: int) -> str:
         "candidate could confuse with the right one (same category, similar name or purpose), each wrong for one clear reason. "
         "Never use 'All of the above' or 'None of the above'. Never invent a service or a feature.\n"
         "- Exactly one option is clearly best (or exactly two for choose-two), supported by AWS documentation. "
-        "Spread the position of the right answer; do not favour the first.\n"
+        "Before you write a question, check every option against AWS documentation: in a choose-two question exactly two options "
+        "are true for the stem and the other three are clearly false for it - never a third true statement (if a topic has "
+        "four true items, do not ask for two of them). In a single-answer question the three wrong options must be wrong for a "
+        "stated reason, not merely less good. Spread the position of the right answer; do not favour the first.\n"
+        "- Distractors must tempt a candidate who half-remembers the topic: real AWS services or concepts from the same "
+        "category as the right answer (for 'which gateway type' offer other gateway types; for 'which pricing model' offer other "
+        "pricing models). Never use jokes, absurd options, options from another category, or negations of the right answer.\n"
         "- explanations has one entry per option, in option order. Each starts with \"Correct.\" or \"Incorrect.\" and gives "
         "one or two sentences: why it is right, or what that service really does and why it does not fit.\n"
+        "- Every question is about AWS: an AWS service, feature, principle, pricing or support rule, or the AWS cloud model. "
+        "Never ask a generic computing question (what a client or API is, what encryption is); if the lesson is general "
+        "background, ask how it applies on AWS. Use only real AWS names; if you are not sure a feature exists, ask about another.\n"
+        "- If two options could both be argued right, replace one of them.\n"
         "- Cover the exam level only: foundational, no code, no command syntax, no architecture design questions.\n"
         "- The questions must be ORIGINAL. Use the style described here, never reproduce or lightly reword a published "
         "practice question, and do not vary one question you already wrote. Each of the questions tests a different fact.\n"
@@ -132,6 +144,27 @@ def exam_instruction(count: int, choose_two: int) -> str:
         "that are consistent with it, but the correct answer must be true according to current AWS documentation.\n\n"
         + EXAM_EXAMPLES
     )
+
+
+def verify_instruction() -> str:
+    return (
+        "You are a strict reviewer of AWS Certified Cloud Practitioner (CLF-C02) practice questions. For each numbered question "
+        "decide whether it is sound: (1) the marked option(s) are correct according to AWS documentation; (2) no other option is "
+        "also correct or arguably correct for the stem; (3) every AWS service or feature named exists and is described correctly; "
+        "(4) the wrong options are plausible cloud or AWS concepts, not absurd or from another category; (5) it is about AWS, "
+        "not generic computing. Return only a JSON object {\"verdicts\": [{\"n\": 1, \"ok\": true, \"reason\": \"short\"}, ...]} "
+        "with one verdict per question. Mark ok false when any check fails."
+    )
+
+
+def verify_prompt(questions: list[dict[str, Any]]) -> str:
+    lines: list[str] = []
+    for number, question in enumerate(questions, 1):
+        marked = question["correct"] if isinstance(question["correct"], list) else [question["correct"]]
+        lines.append(f"Question {number}: {question['question']}")
+        for position, option in enumerate(question["options"]):
+            lines.append(f"  {'ABCDE'[position]}{' (marked correct)' if position in marked else ''}: {option}")
+    return "\n".join(lines)
 
 
 # --- the checks ------------------------------------------------------------------------------------------------
@@ -161,6 +194,9 @@ def exam_defects(question: dict[str, Any]) -> list[str]:
             problems.append("choose-two needs 5 options and 2 answers")
     elif len(options) != 4:
         problems.append("single answer needs 4 options")
+    asks_two = bool(re.search(r"select (two|2)\b", stem, re.I))
+    if asks_two != isinstance(correct, list):
+        problems.append("stem and answer count disagree (Select TWO.)")
     wanted = 2 if isinstance(correct, list) else 1
     marks = [e for e in question["explanations"] if re.match(r"\s*correct\b", e, re.I)]
     if len(marks) != wanted:

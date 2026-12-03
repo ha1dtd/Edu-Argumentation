@@ -313,6 +313,44 @@ def resolve_style(book: str | None, requested: Any = None) -> str:
     return examstyle.style_for(load_module(None, book).get("moduleId"), requested)
 
 
+def verify_exam_questions(config: ProviderConfig, questions: list[dict[str, Any]], report: list[str] | None = None) -> list[dict[str, Any]]:
+    """Second model pass (03-12-26): a strict reviewer re-reads the written exam-style questions and vetoes any whose
+    key is wrong, that has a second arguable answer, names an AWS feature that does not exist, or is not about AWS.
+    Fails OPEN: if the reviewer call fails or returns something unusable, the questions are kept (and the report says so),
+    because the learner can still flag a bad question; a bad review must not empty a whole quiz."""
+    if not questions:
+        return questions
+    body: dict[str, Any] = {
+        "model": config.model,
+        "messages": [{"role": "system", "content": examstyle.verify_instruction()},
+                     {"role": "user", "content": examstyle.verify_prompt(questions)}],
+        "temperature": 0,
+        "stream": True,
+    }
+    if config.json_mode:
+        body["response_format"] = {"type": "json_object"}
+    request = Request(config.api_url, data=json.dumps(body).encode("utf-8"),
+                      headers={"Authorization": f"Bearer {config.api_key}", "Content-Type": "application/json"}, method="POST")
+    try:
+        with urlopen(request, timeout=PROVIDER_TIMEOUT_SECONDS) as response:
+            parsed = parse_quiz_json(response_content(response.read(), response.headers.get("Content-Type", "")))
+        verdicts = parsed.get("verdicts") if isinstance(parsed, dict) else None
+        if not isinstance(verdicts, list):
+            raise ValueError("no verdicts")
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError, json.JSONDecodeError):
+        if report is not None:
+            report.append("review pass unavailable: questions kept unreviewed")
+        return questions
+    vetoed: set[int] = set()
+    for verdict in verdicts:
+        if isinstance(verdict, dict) and verdict.get("ok") is False and isinstance(verdict.get("n"), int) \
+                and 1 <= verdict["n"] <= len(questions):
+            vetoed.add(verdict["n"] - 1)
+            if report is not None:
+                report.append(f"reviewer veto: {str(verdict.get('reason', ''))[:160]}")
+    return [question for index, question in enumerate(questions) if index not in vetoed]
+
+
 def provider_questions(config: ProviderConfig, chapter_title: str, source: str, count: int, exact: bool = True,
                        style: str = "learning", copy_index: examstyle.CopyIndex | None = None,
                        report: list[str] | None = None) -> list[dict[str, Any]]:
@@ -385,7 +423,7 @@ def provider_questions(config: ProviderConfig, chapter_title: str, source: str, 
                         report.append("near-copy: " + why)
                     continue
             kept.append(question)
-        kept = kept[:count]
+        kept = verify_exam_questions(config, kept, report)[:count]
         if not kept:
             raise ValueError("Provider returned no usable questions.")
         return [shuffled_question(q) for q in kept]
@@ -436,7 +474,8 @@ def fresh_questions(config: ProviderConfig, root: Path, count: int,
         # The learner ticked chapters and blocks on the quiz setup screen (17-09-26).
         pool = [target for target in pool if target in blocks]
     rng = secrets.SystemRandom()
-    needed = -(-count // QUESTIONS_PER_SECTION)
+    per_section = examstyle.EXAM_QUESTIONS_PER_SECTION if style == "exam" else QUESTIONS_PER_SECTION
+    needed = -(-count // per_section)
     sample_size = min(len(pool), needed + SPARE_SECTIONS)
     index = None
     if style == "exam":
@@ -444,6 +483,8 @@ def fresh_questions(config: ProviderConfig, root: Path, count: int,
         # draw over the CLF-C02 domains by their exam weight (24/30/34/12) when the book is the CLF book.
         sections = module["tutorialData"]["sections"]
         pool = [target for target in pool if examstyle.is_study_chapter(sections[target[0] - 1].get("title", ""))]
+        skip = examstyle.EXAM_SKIP_CHAPTERS.get(module.get("moduleId"), frozenset())
+        pool = [target for target in pool if target[0] not in skip]
         if not pool:
             raise ValueError("That book has no lesson text to write questions from.")
         sample_size = min(len(pool), needed + SPARE_SECTIONS)
@@ -454,7 +495,7 @@ def fresh_questions(config: ProviderConfig, root: Path, count: int,
         index = copy_index_for(name)
     else:
         picks = rng.sample(pool, sample_size)
-    plan = [(picks[index], min(QUESTIONS_PER_SECTION, count - index * QUESTIONS_PER_SECTION)) for index in range(min(needed, len(picks)))]
+    plan = [(picks[index], min(per_section, count - index * per_section)) for index in range(min(needed, len(picks)))]
     spares = picks[len(plan):]
 
     def one(target: tuple[int, int], size: int) -> list[dict[str, Any]]:
