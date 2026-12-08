@@ -4,6 +4,7 @@
 // ⛔ Class strings are complete literals (Tailwind purge).
 import type { AccountOverview, OverviewBook } from '../data/types';
 import { BODY_MUTED, CAPTION, OUTLINE_BTN, SECTION_TITLE } from '../shell/ui';
+import { BookQuotaLine } from '../quiz/QuotaLine';
 import type { AccountBook } from './bookList';
 import { fmtMs, fmtPct, plural, shortDay } from './format';
 
@@ -59,6 +60,7 @@ function BookCard({ row, book, selected, onPick }: { row: OverviewBook; book: Ac
         <div><dt className="text-gray-400">Currently wrong</dt><dd className="text-white font-medium" data-cell="wrong">{row.currentlyWrong}</dd></div>
         <div><dt className="text-gray-400">Last 7 days</dt><dd className="text-white font-medium" data-cell="week">{row.answered7} answered{row.answered7 ? ` · ${fmtPct(row.accuracy7)}` : ''}{row.ms7 ? ` · ${fmtMs(row.ms7)}` : ''}</dd></div>
       </dl>
+      {row.srs.total > 0 ? <BookQuotaLine id={`quotas-${row.module}`} moduleId={row.module} className="mt-3" /> : null}
     </li>
   );
 }

@@ -75,12 +75,17 @@ cond = store._parked_in(["ch31-b01", "ch32-b02"])
 check("Q2 blocks are inlined as quoted ids", "IN ('ch31-b01', 'ch32-b02')" in cond and "regexp_replace(question_key" in cond, cond)
 evil = store._parked_in(["ch31-b01", "x'); DROP TABLE review_cards;--", "ch3-b1"])
 check("Q3 only validated ch<NN>-b<NN> ids reach the SQL", "DROP" not in evil and "'ch31-b01'" in evil and "ch3-b1" not in evil, evil)
-budget = {"chapter": 100, "ai": 20}
+budget = {"chapter": 100, "practice": 100, "ai": 30}
 w0, w1, w2 = store.review_window_sql(budget), store.review_window_sql(budget, parked=["ch31-b01"]), store.review_window_sql(budget, held=True, parked=["ch31-b01"])
 check("Q4 window still takes exactly two parameters (account, module)", all(w.count("%s") == 2 for w in (w0, w1, w2)), f"{w1.count('%s')}")
 check("Q5 the due window and the held window carry the same filter; no parked list = no extra filter",
       "NOT regexp_replace" in w1 and "NOT regexp_replace" in w2 and "NOT FALSE" in w0 and "ch31-b01" in w1 and "ch31-b01" in w2)
-check("Q6 the budgets are untouched by the hold (100 / 20 in the window)", "100" in w1 and "20" in w1 and store.REVIEW_PER_DAY == 100 and store.REVIEW_AI_PER_DAY == 20 and store.REVIEW_YOUNG_SHARE == 0.6)
+check("Q6 the quotas are untouched by the hold (100 / 100 / 30 in the window)", "WHEN 'ai' THEN 30 WHEN 'practice' THEN 100 ELSE 100 END" in w1 and store.REVIEW_PER_DAY == 100 and store.REVIEW_PRACTICE_PER_DAY == 100 and store.REVIEW_AI_PER_DAY == 30 and store.REVIEW_YOUNG_SHARE == 0.6)
+# --- S (08-12-26): which cards use the PRACTICE quota
+SET = P.practice_set_of(MODULE)
+check("S1 the practice quota = every practice + flagged block of the CLF book (123), never a lesson block", len(SET) == 123 and set(SET) == set(MAP) and all(int(b[2:4]) >= 21 for b in SET))
+check("S2 an unmatched practice topic is still a practice-quota block (it is only never held)", P.practice_set_of(odd) == ["ch02-b01", "ch02-b02", "ch03-b01"])
+check("S3 a book without practice sets has none", P.practice_set_of({"tutorialData": {"sections": [{"title": "Chapter 1: A", "items": [{}]}]}}) == [])
 
 # --- W
 tree = ast.parse((BACKEND / "store.py").read_text(encoding="utf-8"))

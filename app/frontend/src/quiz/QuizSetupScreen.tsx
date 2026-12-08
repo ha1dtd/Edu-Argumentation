@@ -21,7 +21,7 @@ import { useBookContext } from '../state/BookProvider';
 import { useProgressContext } from '../state/ProgressProvider';
 import { useQuiz } from '../state/QuizProvider';
 import type { QuizQuestion, StoredQuestionBody } from '../data/types';
-import { NEW_PER_DAY, SESSION_SIZE, clampStep, useAiCards, useFlags, useMastery, usePrefs, useReviewDue } from '../data/queries';
+import { AI_PER_DAY, NEW_PER_DAY, SESSION_SIZE, clampStep, useAiCards, useFlags, useMastery, usePrefs, useReviewDue } from '../data/queries';
 import type { MasteryArea } from '../data/types';
 import type { ReviewDue } from '../data/queries';
 import { NextUpRow } from '../account/MasteryBars';
@@ -151,22 +151,31 @@ export function QuizSetupScreen({ mode, open, onStart, onCancel, actions }: Quiz
   const count = isPractice ? practiceCount : aiCount;
   const setCount = isPractice ? setPracticeCount : setAiCount;
   const [newPerDay, setNewPerDay] = useState<number>(NEW_PER_DAY.fallback);
+  // 08-12-26: the AI-written daily review quota (20..50), this book's.
+  const [aiPerDay, setAiPerDay] = useState<number>(AI_PER_DAY.fallback);
   useEffect(() => {
     if (!prefs.data) return;
+    setAiPerDay(prefs.data.aiPerDay);
     setSize(prefs.data.sessionSize);
     setNewPerDay(prefs.data.newPerDay);
   }, [prefs.data]);
   const saveTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(saveTimer.current), []);
-  const changePrefs = (next: { sessionSize: number; newPerDay: number }) => {
+  const changePrefs = (next: { sessionSize: number; newPerDay: number; aiPerDay?: number }) => {
+    const quota = clampStep(next.aiPerDay ?? aiPerDay, AI_PER_DAY);
+    setAiPerDay(quota);
     const sessionSize = clampStep(next.sessionSize, SESSION_SIZE);
     const perDay = clampStep(next.newPerDay, NEW_PER_DAY);
     setSize(sessionSize);
     setNewPerDay(perDay);
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      void savePrefs({ module: moduleId, sessionSize, newPerDay: perDay }).then((ok) => {
-        if (ok) queryClient.setQueryData(['study-prefs', moduleId], { sessionSize, newPerDay: perDay });
+      void savePrefs({ module: moduleId, sessionSize, newPerDay: perDay, aiPerDay: quota }).then((ok) => {
+        if (!ok) return;
+        queryClient.setQueryData(['study-prefs', moduleId], { sessionSize, newPerDay: perDay, aiPerDay: quota });
+        // The quota changes what is due today: re-count now.
+        void queryClient.invalidateQueries({ queryKey: ['review-due', moduleId] });
+        void queryClient.invalidateQueries({ queryKey: ['review-due-blocks', moduleId] });
       });
     }, 600);
   };
@@ -232,7 +241,7 @@ export function QuizSetupScreen({ mode, open, onStart, onCancel, actions }: Quiz
   if (mode === 'generate') {
     // One line for the whole dialog: ticked blocks · saved AI questions · due today.
     const saved = aiCards.isLoading ? '…' : String(aiPool.length);
-    countText = `${blocksText} ticked · ${saved} saved AI questions · ${dueCount} due today (limit 20)`;
+    countText = `${blocksText} ticked · ${saved} saved AI questions · ${dueCount} due today (limit ${aiPerDay})`;
     if (!actions.aiReady) {
       aiHint = actions.providerReady ? AI_ONLY_ON_LIBRARY_BOOKS : 'No model connected';
       ready = false;
@@ -518,6 +527,10 @@ export function QuizSetupScreen({ mode, open, onStart, onCancel, actions }: Quiz
           {!isPractice && (
             <>
               <ReviewStats moduleId={moduleId} open={open} pool="ai" newPerDay={newPerDay} onNewPerDay={() => undefined} />
+              <div className="mt-4">
+                <SizePicker id="ai-per-day" label="AI / day" unit="AI cards per day" value={aiPerDay} min={AI_PER_DAY.min} max={AI_PER_DAY.max} step={AI_PER_DAY.step} onChange={(next) => changePrefs({ sessionSize: size, newPerDay, aiPerDay: next })} />
+                <p className="mt-1 text-xs text-gray-400">AI-written cards to review per day, separate from chapter and practice.</p>
+              </div>
               <div className="mt-4">
                 <SizePicker id="ai-session-size" label="Per review" unit="cards per review" value={size} min={SESSION_SIZE.min} max={SESSION_SIZE.max} step={SESSION_SIZE.step} onChange={(next) => changePrefs({ sessionSize: next, newPerDay })} />
               </div>

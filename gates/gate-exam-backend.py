@@ -202,7 +202,7 @@ check("M2 one open run per account x book: UNIQUE (account_id, module_id) WHERE 
 check("M3 nothing destructive, no other table touched (the FK's ON DELETE CASCADE aside)", not re.search(r"\b(DROP|ALTER|DELETE|UPDATE|TRUNCATE|INSERT|RENAME)\b",
       code7.replace("ON DELETE CASCADE", ""), re.I) and "REFERENCES accounts (id) ON DELETE CASCADE" in code7)
 names = sorted(p.name for p in mdir.glob("*.sql") if re.match(r"^\d{3}_[a-z0-9_]+\.sql$", p.name))
-check("M4 007 is the newest migration (006 = ease floor)", names[-2:] == ["006_ease_floor.sql", "007_exam_runs.sql"], ",".join(names[-3:]))
+check("M4 007 comes right after 006 (ease floor)", "007_exam_runs.sql" in names and names[names.index("007_exam_runs.sql") - 1] == "006_ease_floor.sql", ",".join(names[-4:]))
 down7 = mdir / "rollback" / "007_exam_runs.down.sql"
 dt = down7.read_text(encoding="utf-8") if down7.is_file() else ""
 check("M5 manual rollback in rollback/ (not run by the runner): drops exam_runs, forgets version 7", down7.is_file() and not list(mdir.glob("*down*.sql"))

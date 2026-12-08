@@ -552,6 +552,7 @@ from datetime import timedelta  # noqa: E402
 STUDY_DAY_TZ = timezone(timedelta(hours=7))
 NEW_PER_DAY_DEFAULT, NEW_PER_DAY_MAX = 20, 200
 SESSION_SIZE_DEFAULT, SESSION_SIZE_MIN, SESSION_SIZE_MAX, SESSION_SIZE_STEP = 20, 10, 50, 5
+REVIEW_AI_MIN, REVIEW_AI_MAX = 20, 50   # 08-12-26: the AI-written daily review quota he may set (default REVIEW_AI_PER_DAY)
 LEECH_LAPSES = 6                    # a card lapsed this often is tagged "leech" (still scheduled)
 MAX_BODY_BYTES = 8 * 1024           # one stored AI question (question + options + explanations)
 MAX_CHOSEN_BYTES = 2 * 1024
@@ -644,7 +645,8 @@ def new_cap_due(natural_due: datetime, new_today: int, cap: int, now: datetime) 
 
 
 def prefs_update(payload: dict[str, Any]) -> dict[str, int]:
-    """{newPerDay?, sessionSize?} -> the validated fields that were sent (at least one)."""
+    """{newPerDay?, sessionSize?, aiPerDay?} -> the validated fields that were sent (at least one).
+    aiPerDay (08-12-26, the AI-written daily review quota) is clamped to 20..50, not refused."""
     out: dict[str, int] = {}
     if payload.get("newPerDay") is not None:
         out["new_per_day"] = _plain_int(payload["newPerDay"], "newPerDay", 0, NEW_PER_DAY_MAX)
@@ -653,9 +655,15 @@ def prefs_update(payload: dict[str, Any]) -> dict[str, int]:
         if size % SESSION_SIZE_STEP:
             raise ValueError(f"sessionSize must be a multiple of {SESSION_SIZE_STEP}.")
         out["session_size"] = size
+    if payload.get("aiPerDay") is not None:
+        out["ai_review_per_day"] = clamp_ai_per_day(_plain_int(payload["aiPerDay"], "aiPerDay", 0, 10_000))
     if not out:
-        raise ValueError("send newPerDay and/or sessionSize.")
+        raise ValueError("send newPerDay, sessionSize and/or aiPerDay.")
     return out
+
+
+def clamp_ai_per_day(value: int) -> int:
+    return max(REVIEW_AI_MIN, min(int(value), REVIEW_AI_MAX))
 
 
 def answer_entry(payload: dict[str, Any]) -> dict[str, Any]:
@@ -772,14 +780,15 @@ def review_kind_sql(kind: str) -> str:
 def review_due_page(account_id: int, module: str, limit: int = SESSION_SIZE_DEFAULT, kind: str = "all") -> dict[str, Any]:
     """review_due plus P1: limit clamped to the run size 10-50, each card tagged `leech`, and an
     AI-written card carries its `body` (the only copy of the question).
-    23-11-26 AI panel: kind "ai" / "book" keeps one kind of card; both budgets still decide who is inside today's
-    window, so the AI run respects its own 20 a day. `total` counts the cards of that kind."""
+    23-11-26 AI panel: kind "ai" / "book" keeps one kind of card; the quotas still decide who is inside today's
+    window, so the AI run respects its own daily number. `total` counts the cards of that kind."""
     import db
 
     kind = review_kind(kind)
     where = review_kind_sql(kind)
     limit = max(SESSION_SIZE_MIN, min(int(limit), SESSION_SIZE_MAX))
-    window = review_window_sql(review_budget(account_id, module), parked=review_parked(account_id, module))   # 23-11-26: two daily budgets; 03-12-26 + held practice
+    window = review_window_sql(review_budget(account_id, module), parked=review_parked(account_id, module),
+                               practice=review_practice(module))   # 08-12-26: three daily quotas; 03-12-26 + held practice
     rows = db.fetch_all(
         f"SELECT question_key, due_at, reps, lapses, body FROM {window}" + (f" WHERE {where}" if where else "")
         + " ORDER BY ord, is_ai, question_key LIMIT %s",
@@ -819,27 +828,29 @@ def review_ai_cards(account_id: int, module: str, limit: int = AI_CARDS_MAX) -> 
 
 
 def read_prefs(account_id: int, module: str, conn: Any = None) -> dict[str, int]:
-    """{newPerDay, sessionSize} for one account x book (defaults 20 / 20 when never saved)."""
+    """{newPerDay, sessionSize, aiPerDay} for one account x book (defaults 20 / 20 / 30 when never saved)."""
     import db
 
-    sql = "SELECT new_per_day, session_size FROM study_prefs WHERE account_id = %s AND module_id = %s"
+    sql = "SELECT new_per_day, session_size, ai_review_per_day FROM study_prefs WHERE account_id = %s AND module_id = %s"
     row = conn.execute(sql, (account_id, module)).fetchone() if conn is not None else db.fetch_one(sql, (account_id, module))
     return {"newPerDay": int(row["new_per_day"]) if row else NEW_PER_DAY_DEFAULT,
-            "sessionSize": int(row["session_size"]) if row else SESSION_SIZE_DEFAULT}
+            "sessionSize": int(row["session_size"]) if row else SESSION_SIZE_DEFAULT,
+            "aiPerDay": int(row["ai_review_per_day"]) if row else REVIEW_AI_PER_DAY}
 
 
 def save_prefs(account_id: int, module: str, update: dict[str, int]) -> dict[str, int]:
     """Upsert only the fields sent (validated by prefs_update). A second identical call changes nothing."""
     import db
 
-    nd, ss = update.get("new_per_day"), update.get("session_size")
+    nd, ss, ai = update.get("new_per_day"), update.get("session_size"), update.get("ai_review_per_day")
     db.execute(
-        "INSERT INTO study_prefs (account_id, module_id, new_per_day, session_size)"
-        " VALUES (%s, %s, COALESCE(%s::int, %s), COALESCE(%s::int, %s))"
+        "INSERT INTO study_prefs (account_id, module_id, new_per_day, session_size, ai_review_per_day)"
+        " VALUES (%s, %s, COALESCE(%s::int, %s), COALESCE(%s::int, %s), COALESCE(%s::int, %s))"
         " ON CONFLICT (account_id, module_id) DO UPDATE SET"
         " new_per_day = COALESCE(%s::int, study_prefs.new_per_day),"
-        " session_size = COALESCE(%s::int, study_prefs.session_size), updated_at = now()",
-        (account_id, module, nd, NEW_PER_DAY_DEFAULT, ss, SESSION_SIZE_DEFAULT, nd, ss),
+        " session_size = COALESCE(%s::int, study_prefs.session_size),"
+        " ai_review_per_day = COALESCE(%s::int, study_prefs.ai_review_per_day), updated_at = now()",
+        (account_id, module, nd, NEW_PER_DAY_DEFAULT, ss, SESSION_SIZE_DEFAULT, ai, REVIEW_AI_PER_DAY, nd, ss, ai),
     )
     return read_prefs(account_id, module)
 
@@ -893,7 +904,7 @@ def review_stats(account_id: int, module: str, kind: str = "all") -> dict[str, A
         "module": module, "dueNow": int(c["due_now"]), "dueToday": int(c["due_today"]),
         "next7": next7, "next7Total": sum(d["count"] for d in next7), "total": int(c["total"]),
         "leeches": int(c["leeches"]), "leechKeys": leech_keys, "newToday": int(c["new_today"]),
-        "newPerDay": prefs["newPerDay"], "sessionSize": prefs["sessionSize"],
+        "newPerDay": prefs["newPerDay"], "sessionSize": prefs["sessionSize"], "aiPerDay": prefs["aiPerDay"],
         "retention": round(100 * int(ret["ok"]) / reviews) if reviews else None, "reviews30": reviews,
         "retentionDays": RETENTION_DAYS,
     }
@@ -1505,16 +1516,22 @@ def review_blocks(value: Any) -> list[str]:
     return blocks
 
 
-# ⚑ DAILY REVIEW CAPS (12-11-26 "the questions come back too constantly"; 23-11-26 rebuilt). Two separate
-#   budgets per study day (STUDY_DAY_TZ), each used up by the cards of ITS OWN kind reviewed today
-#   (last_reviewed_at >= the day's start), so neither can eat the other:
-#     REVIEW_PER_DAY    = 100  chapter cards (the book's own questions)
-#     REVIEW_AI_PER_DAY = 20   AI-written cards (keys that are not chNN-bNN-qN: block "other")
-#   Cards over a budget stay due and wait ("held"). The badge, the chapter rows and the run all read the
-#   SAME window (review_window_sql), so the three never disagree. No schema change.
+# ⚑ DAILY REVIEW CAPS (12-11-26 "the questions come back too constantly"; 23-11-26 rebuilt; 08-12-26 split in THREE
+#   — Daniel: "100 questions for the Chapter question + 100 limit for the Practice question. And 20-50 more for the
+#   AI. ... the Chapter question are much more easier than the Practice"). Three separate quotas per study day
+#   (STUDY_DAY_TZ), each used up by the cards of ITS OWN kind reviewed today (last_reviewed_at >= the day's start),
+#   so none can eat another:
+#     chapter  = REVIEW_PER_DAY          100   the book's own lesson questions
+#     practice = REVIEW_PRACTICE_PER_DAY 100   practice-set / flagged blocks (practice_hold.practice_set)
+#     ai       = his own number 20..50, default REVIEW_AI_PER_DAY 30 (study_prefs.ai_review_per_day, per book)
+#                AI-written cards (keys that are not chNN-bNN-qN: block "other")
+#   Cards over a quota stay due and wait ("held"). The badge, the chapter rows and the run all read the SAME
+#   window (review_window_sql), so the three never disagree.
 REVIEW_PER_DAY = 100
-REVIEW_AI_PER_DAY = 20
-# ⚑ ORDER INSIDE EACH BUDGET (user 23-11-26: "most recent always shows up first ... older can wait a bit, but
+REVIEW_PRACTICE_PER_DAY = 100
+REVIEW_AI_PER_DAY = 30
+REVIEW_QUOTAS = ("chapter", "practice", "ai")
+# ⚑ ORDER INSIDE EACH QUOTA (user 23-11-26: "most recent always shows up first ... older can wait a bit, but
 #   too long = i forget"). Two groups, taken in proportion REVIEW_YOUNG_SHARE : (1 - share) = 60 : 40; when
 #   one group runs dry the other fills the rest:
 #     YOUNG = reps <= 1 (first review after learning, or relearning after a miss), newest-created first —
@@ -1523,29 +1540,57 @@ REVIEW_AI_PER_DAY = 20
 #             ("relative overdueness", Anki's recommended backlog order): a 14-day card 5 days late is safer
 #             than a 3-day card 8 days late.
 #   ``rk`` = k-th card of its group / its share, so 0.6 : 0.4 interleaves them; the tiny reps>1 term only
-#   breaks a tie. ``pos`` = place inside the budget's kind; ``ord`` = pos / budget, which spreads the AI
-#   cards evenly through a run instead of dumping them at the end.
+#   breaks a tie. ``pos`` = place inside the quota; ``ord`` = pos / what is left of the quota, which spreads the
+#   three kinds evenly through a run instead of dumping one at the end.
 REVIEW_YOUNG_SHARE = 0.6
 REVIEW_IS_AI_SQL = f"(question_key !~ '{REVIEW_BOOK_KEY}')"
-REVIEW_RANK_SQL = ("(row_number() OVER (PARTITION BY " + REVIEW_IS_AI_SQL + ", (reps <= 1)"
-                   " ORDER BY CASE WHEN reps <= 1 THEN created_at END DESC NULLS LAST,"
-                   " CASE WHEN reps > 1 THEN extract(epoch FROM now() - COALESCE(last_reviewed_at, created_at))"
-                   " / 86400.0 / GREATEST(interval_days, 0.5) END DESC NULLS LAST, question_key)"
-                   f" / CASE WHEN reps <= 1 THEN {REVIEW_YOUNG_SHARE} ELSE {1 - REVIEW_YOUNG_SHARE} END"
-                   " + (reps > 1)::int * 0.000001)")
 
 
-def review_budget(account_id: int, module: str, now: datetime | None = None) -> dict[str, int]:
-    """{chapter, ai}: how many more cards of each kind may be offered today (cap minus reviewed today)."""
+def review_quota_sql(practice: list[str] | None = None) -> str:
+    """SQL expression naming a card's quota: 'ai', 'practice' (its block is in `practice`) or 'chapter'."""
+    return f"CASE WHEN {REVIEW_IS_AI_SQL} THEN 'ai' WHEN {_parked_in(practice)} THEN 'practice' ELSE 'chapter' END"
+
+
+def review_rank_sql(practice: list[str] | None = None) -> str:
+    return ("(row_number() OVER (PARTITION BY " + review_quota_sql(practice) + ", (reps <= 1)"
+            " ORDER BY CASE WHEN reps <= 1 THEN created_at END DESC NULLS LAST,"
+            " CASE WHEN reps > 1 THEN extract(epoch FROM now() - COALESCE(last_reviewed_at, created_at))"
+            " / 86400.0 / GREATEST(interval_days, 0.5) END DESC NULLS LAST, question_key)"
+            f" / CASE WHEN reps <= 1 THEN {REVIEW_YOUNG_SHARE} ELSE {1 - REVIEW_YOUNG_SHARE} END"
+            " + (reps > 1)::int * 0.000001)")
+
+
+def review_practice(module: str) -> list[str]:
+    """The practice-set blocks of one book (their cards use the practice quota). [] for a book without any."""
+    import practice_hold
+
+    return practice_hold.practice_set(module)
+
+
+def review_quota_state(account_id: int, module: str, now: datetime | None = None,
+                       practice: list[str] | None = None) -> dict[str, dict[str, int]]:
+    """{chapter|practice|ai: {done, cap}}: cards of each quota reviewed today, and the quota."""
     import db
 
     start = study_day_start(now or datetime.now(timezone.utc))
-    done = db.fetch_one(
-        f"SELECT count(*) FILTER (WHERE NOT {REVIEW_IS_AI_SQL}) AS chapter, count(*) FILTER (WHERE {REVIEW_IS_AI_SQL}) AS ai"
-        " FROM review_cards WHERE account_id = %s AND module_id = %s AND last_reviewed_at >= %s",
+    practice = review_practice(module) if practice is None else practice
+    rows = db.fetch_all(
+        f"SELECT {review_quota_sql(practice)} AS quota, count(*) AS n FROM review_cards"
+        " WHERE account_id = %s AND module_id = %s AND last_reviewed_at >= %s GROUP BY 1",
         (account_id, module, start),
-    ) or {"chapter": 0, "ai": 0}
-    return {"chapter": max(0, REVIEW_PER_DAY - int(done["chapter"])), "ai": max(0, REVIEW_AI_PER_DAY - int(done["ai"]))}
+    )
+    done = {r["quota"]: int(r["n"]) for r in rows}
+    caps = {"chapter": REVIEW_PER_DAY, "practice": REVIEW_PRACTICE_PER_DAY, "ai": read_prefs(account_id, module)["aiPerDay"]}
+    return {q: {"done": done.get(q, 0), "cap": caps[q]} for q in REVIEW_QUOTAS}
+
+
+def review_left(state: dict[str, dict[str, int]]) -> dict[str, int]:
+    return {q: max(0, v["cap"] - v["done"]) for q, v in state.items()}
+
+
+def review_budget(account_id: int, module: str, now: datetime | None = None) -> dict[str, int]:
+    """{chapter, practice, ai}: how many more cards of each quota may be offered today."""
+    return review_left(review_quota_state(account_id, module, now))
 
 
 def review_parked(account_id: int, module: str) -> list[str]:
@@ -1572,41 +1617,47 @@ def _parked_in(parked: list[str] | None) -> str:
     return "regexp_replace(question_key, '-q[0-9]+$', '') IN (" + ", ".join("'%s'" % b for b in safe) + ")"
 
 
-def review_window_sql(budget: dict[str, int], held: bool = False, parked: list[str] | None = None) -> str:
-    """The due cards inside today's budgets (or, ``held=True``, the due cards waiting outside them), as a
+def review_window_sql(budget: dict[str, int], held: bool = False, parked: list[str] | None = None,
+                      practice: list[str] | None = None) -> str:
+    """The due cards inside today's quotas (or, ``held=True``, the due cards waiting outside them), as a
     FROM-able subquery named ``w`` that takes TWO parameters (account_id, module). Columns: question_key,
-    due_at, reps, lapses, body, is_ai, rk, pos, ord. Budgets are ints from review_budget, inlined."""
-    chapter, ai = int(budget["chapter"]), int(budget["ai"])
-    inside = "pos > CASE WHEN is_ai THEN %d ELSE %d END" % (ai, chapter) if held else \
-             "pos <= CASE WHEN is_ai THEN %d ELSE %d END" % (ai, chapter)
+    due_at, reps, lapses, body, is_ai, quota, rk, pos, ord. Budgets are ints from review_budget, inlined."""
+    ch, pr, ai = (int(budget[q]) for q in REVIEW_QUOTAS)
+    per = "CASE quota WHEN 'ai' THEN %d WHEN 'practice' THEN %d ELSE %d END"
+    inside = ("pos > " if held else "pos <= ") + per % (ai, pr, ch)
     return (
-        "(SELECT p.*, pos::numeric / CASE WHEN is_ai THEN %d ELSE %d END AS ord FROM"
-        " (SELECT r.*, row_number() OVER (PARTITION BY is_ai ORDER BY rk, question_key) AS pos FROM"
-        f"  (SELECT question_key, due_at, reps, lapses, body, {REVIEW_IS_AI_SQL} AS is_ai, {REVIEW_RANK_SQL} AS rk"
-        f"   FROM review_cards WHERE account_id = %%s AND module_id = %%s AND due_at <= now() AND NOT {_parked_in(parked)}) r) p"
+        "(SELECT p.*, pos::numeric / " + per % (max(ai, 1), max(pr, 1), max(ch, 1)) + " AS ord FROM"
+        " (SELECT r.*, row_number() OVER (PARTITION BY quota ORDER BY rk, question_key) AS pos FROM"
+        f"  (SELECT question_key, due_at, reps, lapses, body, {REVIEW_IS_AI_SQL} AS is_ai,"
+        f"   {review_quota_sql(practice)} AS quota, {review_rank_sql(practice)} AS rk"
+        f"   FROM review_cards WHERE account_id = %s AND module_id = %s AND due_at <= now() AND NOT {_parked_in(parked)}) r) p"
         f" WHERE {inside}) w"
-    ) % (max(ai, 1), max(chapter, 1))
+    )
 
 
 def review_due_by_block(account_id: int, module: str) -> dict[str, Any]:
-    """{blocks: [{block, due}] (due > 0 only, inside today's budgets), dueCount (chapter + AI shown),
-    held (chapter cards due but waiting for tomorrow), practiceHeld (practice-set cards due but held until their
-    chapter is studied, 03-12-26), dailyCap (chapter), aiDueCount (AI cards shown, already
-    inside dueCount), aiHeld, aiDailyCap, heldBlocks: [{block, count, oldestDueAt}] (due but waiting, per block,
-    AI under "other"), upcoming: [{block, count, nextDueAt}] (not due yet), total}. One row per block, so a
-    chapter is counted once however many of its cards fell due, on whatever days."""
+    """{blocks: [{block, due, quota}] (due > 0 only, inside today's quotas), dueCount (all three shown),
+    quotas: {chapter|practice|ai: {done, cap, due, held}, practice also parked; practice is null for a book without
+    practice sets} (08-12-26), held (chapter cards due but waiting for tomorrow), dailyCap (chapter),
+    practiceWaiting, practiceDailyCap, aiDueCount (already inside dueCount), aiHeld, aiDailyCap,
+    practiceHeld (practice-set cards due but held until their chapter is studied, 03-12-26),
+    heldBlocks: [{block, count, oldestDueAt}] (due but waiting, per block, AI under "other"),
+    upcoming: [{block, count, nextDueAt}] (not due yet), total}. One row per block, so a chapter is counted once
+    however many of its cards fell due, on whatever days."""
     import db
 
-    budget = review_budget(account_id, module)
+    practice = review_practice(module)
+    state = review_quota_state(account_id, module, practice=practice)
+    budget = review_left(state)
     parked = review_parked(account_id, module)    # 03-12-26: practice cards of chapters not studied yet are held
     rows = db.fetch_all(
-        f"SELECT {REVIEW_BLOCK_SQL} AS block, count(*) AS due, count(*) FILTER (WHERE is_ai) AS ai"
-        f" FROM {review_window_sql(budget, parked=parked)} GROUP BY 1 ORDER BY min(ord), 1",
+        f"SELECT {REVIEW_BLOCK_SQL} AS block, quota, count(*) AS due"
+        f" FROM {review_window_sql(budget, parked=parked, practice=practice)} GROUP BY 1, 2 ORDER BY min(ord), 1",
         (account_id, module),
     )
     waiting = db.fetch_all(
-        f"SELECT {REVIEW_BLOCK_SQL} AS block, count(*) AS n, min(due_at) AS oldest, count(*) FILTER (WHERE is_ai) AS ai"
-        f" FROM {review_window_sql(budget, held=True, parked=parked)} GROUP BY 1 ORDER BY min(due_at), 1",
+        f"SELECT {REVIEW_BLOCK_SQL} AS block, quota, count(*) AS n, min(due_at) AS oldest"
+        f" FROM {review_window_sql(budget, held=True, parked=parked, practice=practice)} GROUP BY 1, 2 ORDER BY min(due_at), 1",
         (account_id, module),
     )
     practice_held = db.fetch_one(
@@ -1622,13 +1673,20 @@ def review_due_by_block(account_id: int, module: str) -> dict[str, Any]:
         f" WHERE account_id = %s AND module_id = %s AND due_at > now() AND NOT {_parked_in(parked)} GROUP BY 1 ORDER BY 1",
         (account_id, module),
     )
-    blocks = [{"block": r["block"], "due": int(r["due"])} for r in rows]
-    shown = sum(b["due"] for b in blocks)
-    ai_shown = sum(int(r["ai"]) for r in rows)
-    ai_held = sum(int(r["ai"]) for r in waiting)
-    return {"blocks": blocks, "dueCount": shown, "held": sum(int(r["n"]) for r in waiting) - ai_held,
-            "practiceHeld": int(practice_held["n"]),
-            "dailyCap": REVIEW_PER_DAY, "aiDueCount": ai_shown, "aiHeld": ai_held, "aiDailyCap": REVIEW_AI_PER_DAY,
+    blocks = [{"block": r["block"], "due": int(r["due"]), "quota": r["quota"]} for r in rows]
+    quotas: dict[str, Any] = {
+        q: {**state[q], "due": sum(int(r["due"]) for r in rows if r["quota"] == q),
+            "held": sum(int(r["n"]) for r in waiting if r["quota"] == q)}
+        for q in REVIEW_QUOTAS
+    }
+    quotas["practice"] = {**quotas["practice"], "parked": int(practice_held["n"])} if practice else None
+    return {"blocks": blocks, "dueCount": sum(b["due"] for b in blocks), "quotas": quotas,
+            "held": sum(int(r["n"]) for r in waiting if r["quota"] == "chapter"),
+            "practiceHeld": int(practice_held["n"]), "dailyCap": REVIEW_PER_DAY,
+            "practiceWaiting": sum(int(r["n"]) for r in waiting if r["quota"] == "practice"),
+            "practiceDailyCap": REVIEW_PRACTICE_PER_DAY,
+            "aiDueCount": sum(int(r["due"]) for r in rows if r["quota"] == "ai"),
+            "aiHeld": sum(int(r["n"]) for r in waiting if r["quota"] == "ai"), "aiDailyCap": state["ai"]["cap"],
             "heldBlocks": [{"block": r["block"], "count": int(r["n"]), "oldestDueAt": _stamp(r["oldest"])} for r in waiting],
             "upcoming": [{"block": r["block"], "count": int(r["n"]), "nextDueAt": _stamp(r["next_due"])} for r in later],
             "total": int(counts["total"])}
@@ -1643,7 +1701,8 @@ def review_due_in_blocks(account_id: int, module: str, blocks: list[str], limit:
     import db
 
     limit = max(1, min(int(limit), REVIEW_PICK_MAX))
-    window = review_window_sql(review_budget(account_id, module), parked=review_parked(account_id, module))   # the SAME window as review_due_by_block
+    window = review_window_sql(review_budget(account_id, module), parked=review_parked(account_id, module),
+                               practice=review_practice(module))   # the SAME window as review_due_by_block
     rows = db.fetch_all(
         f"SELECT question_key, due_at, reps, lapses, body FROM {window}"
         f" WHERE {REVIEW_BLOCK_SQL} = ANY(%s) ORDER BY ord, is_ai, question_key LIMIT %s",

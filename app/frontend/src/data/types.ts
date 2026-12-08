@@ -164,6 +164,8 @@ export interface ReviewStats {
 export interface StudyPrefs {
   newPerDay: number;
   sessionSize: number;
+  /** 08-12-26: AI-written cards reviewed per day, 20..50. */
+  aiPerDay: number;
 }
 
 /** One flagged question (GET /api/flags?module=). */

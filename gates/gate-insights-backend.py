@@ -147,7 +147,7 @@ def live():
     user = f"gate-ib-{secrets.token_hex(3)}"; other = f"gate-ib-{secrets.token_hex(3)}"
     try:
         m1, m2 = admin("migrate", "--no-backup"), admin("migrate", "--no-backup")
-        check("L1 migrate on the gate DB -> schema version 8; a second migrate applies nothing", m1.returncode == 0 and "schema version: 8" in m1.stdout and "nothing (up to date)" in m2.stdout, (m1.stdout + m1.stderr).strip().replace("\n", " | ")[:200])
+        check("L1 migrate on the gate DB -> newest schema version; a second migrate applies nothing", m1.returncode == 0 and f"schema version: {max(v for v, _ in __import__('db').migration_files())}" in m1.stdout and "nothing (up to date)" in m2.stdout, (m1.stdout + m1.stderr).strip().replace("\n", " | ")[:200])
         for u in (user, other):
             admin("create-user", "--username", u, "--display-name", "Gate IB", stdin=secrets.token_urlsafe(18) + "\n")
         ida, idb = [db.fetch_one("SELECT id FROM accounts WHERE username = %s", (u,))["id"] for u in (user, other)]
@@ -190,10 +190,10 @@ def live():
         with db.connect() as conn:
             conn.execute(down)
         gone = db.fetch_one("SELECT (to_regclass('review_log') IS NULL) AS no_table, (SELECT count(*) FROM information_schema.columns WHERE table_name = 'answer_log' AND column_name = 'duration_ms') AS cols")
-        check("L8 the written rollback runs: review_log gone, duration_ms gone, version back to 7; answer_log rows kept", gone["no_table"] and gone["cols"] == 0 and db.schema_version() == 7
+        check("L8 the written rollback runs: review_log gone, duration_ms gone, version 8 forgotten; answer_log rows kept", gone["no_table"] and gone["cols"] == 0 and db.fetch_one("SELECT count(*) AS n FROM schema_migrations WHERE version = 8")["n"] == 0
               and db.fetch_one("SELECT count(*) AS n FROM answer_log WHERE account_id = %s", (ida,))["n"] == 9, str(gone))
         m3 = admin("migrate", "--no-backup")
-        check("L9 migrating again restores version 8 (up / down / up works)", m3.returncode == 0 and "schema version: 8" in m3.stdout, m3.stdout.strip().replace("\n", " | "))
+        check("L9 migrating again re-applies 008 (up / down / up works)", m3.returncode == 0 and "008_review_log_time.sql" in m3.stdout, m3.stdout.strip().replace("\n", " | "))
     finally:
         for u in (user, other):
             admin("delete-user", "--username", u)

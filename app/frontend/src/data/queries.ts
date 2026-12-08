@@ -133,10 +133,32 @@ export function useAiCards(moduleId: string, enabled: boolean) {
   });
 }
 
+/** One daily review quota (08-12-26): reviewed today / quota, and what is due now inside it or waiting outside it. */
+export interface ReviewQuota {
+  done: number;
+  cap: number;
+  due: number;
+  held: number;
+}
+export interface ReviewQuotas {
+  chapter: ReviewQuota;
+  /** null for a book without practice sets. `parked`: held until their chapter is studied. */
+  practice: (ReviewQuota & { parked: number }) | null;
+  ai: ReviewQuota;
+}
+
+/** The AI-written daily review quota he may set (server: store.REVIEW_AI_MIN / MAX / PER_DAY). */
+export const AI_PER_DAY = { min: 20, max: 50, step: 5, fallback: 30 } as const;
+
 /** /api/review/due-blocks (01-11-26): cards due now per block; "other" = cards with no book key. */
 export interface ReviewDueBlocks {
-  blocks: { block: string; due: number }[];
-  /** Cards offered today (inside both daily limits: chapter cards + AI-written cards). */
+  blocks: { block: string; due: number; quota?: 'chapter' | 'practice' | 'ai' }[];
+  /** 08-12-26: the three daily quotas. */
+  quotas?: ReviewQuotas;
+  /** Practice-set cards due but waiting for tomorrow (their own limit). */
+  practiceWaiting?: number;
+  practiceDailyCap?: number;
+  /** Cards offered today (inside the three daily quotas). */
   dueCount: number;
   /** Chapter cards due but waiting for tomorrow because today's chapter limit is used up (12-11-26). */
   held?: number;
@@ -216,7 +238,11 @@ export function usePrefs(moduleId: string, enabled: boolean) {
     retry: 0,
     queryFn: async ({ signal }): Promise<StudyPrefs> => {
       const raw = await getJson<Partial<StudyPrefs>>(`/api/study/prefs?module=${encodeURIComponent(moduleId)}`, signal);
-      return { newPerDay: clampStep(raw?.newPerDay, NEW_PER_DAY), sessionSize: clampStep(raw?.sessionSize, SESSION_SIZE) };
+      return {
+        newPerDay: clampStep(raw?.newPerDay, NEW_PER_DAY),
+        sessionSize: clampStep(raw?.sessionSize, SESSION_SIZE),
+        aiPerDay: clampStep(raw?.aiPerDay ?? AI_PER_DAY.fallback, AI_PER_DAY),
+      };
     },
   });
 }

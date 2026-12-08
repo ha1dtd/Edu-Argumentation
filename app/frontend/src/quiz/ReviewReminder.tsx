@@ -20,6 +20,9 @@
 //   below 1 = 1. The field corrects itself on blur so he sees the number that will run.
 // ⚠ A card graded "again" is due again in 10 minutes, so the badge can come back the same day —
 //   that is the relearning step, not a bug.
+// ⚑ THREE QUOTAS (08-12-26, user: "100 … Chapter + 100 … Practice. And 20-50 more for the AI"): practice-set cards
+//   have their own 100 a day, AI-written his own number (20..50). The panel opens with the quota line and lists
+//   chapter rows, then practice rows, then AI.
 // ⚠ prefers-reduced-motion: reduce turns the shake off (styles/app.css); the badge stays.
 // ⚑ CALMER (12-11-26, user: "the questions come back too constantly"): the shake plays 3 times, ONCE per
 //   study day per browser (localStorage), not forever; the panel adds a "Coming back" list — per chapter,
@@ -36,6 +39,7 @@ import { useProgressContext } from '../state/ProgressProvider';
 import { useQuiz } from '../state/QuizProvider';
 import { showNotice } from '../shell/dialog';
 import { reviewRunQuestions } from './QuizSetupScreen';
+import { QuotaLine } from './QuotaLine';
 
 /** The number a typed value becomes: blank or not a number -> all `max`; else clamped to 1..max. */
 export function pickCount(typed: string, max: number): number {
@@ -121,7 +125,7 @@ export function ReviewReminder({ visible, onStart }: ReviewReminderProps) {
       const chapterIndex = chapterOfBlock.get(block) ?? -1;
       const row = grouped.get(chapterIndex) ?? {
         key: chapterIndex < 0 ? 'other' : `chapter-${chapterIndex}`,
-        title: chapterIndex < 0 ? `${AI_TITLE} (own limit ${review.data?.aiDailyCap ?? 20} a day)` : chapters[chapterIndex]?.title ?? 'Other',
+        title: chapterIndex < 0 ? `${AI_TITLE} (own limit ${review.data?.aiDailyCap ?? 30} a day)` : chapters[chapterIndex]?.title ?? 'Other',
         due: 0,
         blocks: [],
       };
@@ -129,8 +133,11 @@ export function ReviewReminder({ visible, onStart }: ReviewReminderProps) {
       row.blocks.push(block);
       grouped.set(chapterIndex, row);
     }
-    // 18-11-26: the server sends blocks in review priority (freshest chapter first) — keep that order.
-    return [...grouped.entries()].sort(([a], [b]) => (a < 0 ? 1 : b < 0 ? -1 : 0)).map(([, row]) => row);
+    // 18-11-26: the server sends blocks in review priority (freshest chapter first) — keep that order inside each
+    // quota; 08-12-26: chapter rows, then practice rows, then AI-written.
+    const practiceBlocks = new Set((review.data?.blocks ?? []).filter((b) => b.quota === 'practice').map((b) => b.block));
+    const rank = (index: number, row: ChapterRow) => (index < 0 ? 2 : row.blocks.some((b) => practiceBlocks.has(b)) ? 1 : 0);
+    return [...grouped.entries()].sort(([a, x], [b, y]) => rank(a, x) - rank(b, y)).map(([, row]) => row);
   }, [chapters, blocksOf, blockIdOf, review.data]);
 
   // "Coming back": the not-yet-due cards, one row per chapter, soonest first.
@@ -179,8 +186,10 @@ export function ReviewReminder({ visible, onStart }: ReviewReminderProps) {
   const aiHeld = review.data?.aiHeld ?? 0;
   // 03-12-26: practice-set cards of a chapter he has not studied yet are held back (server: practice_hold.py).
   const practiceHeld = review.data?.practiceHeld ?? 0;
+  const practiceWaiting = review.data?.practiceWaiting ?? 0;
   const heldLines = (
     <>
+      <QuotaLine id="review-reminder-quotas" quotas={review.data?.quotas} className="mt-2" />
       {practiceHeld > 0 && (
         <p id="review-reminder-practice-held" className="mt-1 text-xs text-gray-400">
           {practiceHeld} practice {practiceHeld === 1 ? 'question waits' : 'questions wait'} until you study {practiceHeld === 1 ? 'its' : 'their'} chapter.
@@ -188,12 +197,17 @@ export function ReviewReminder({ visible, onStart }: ReviewReminderProps) {
       )}
       {held > 0 && (
         <p id="review-reminder-held" className="mt-1 text-xs text-gray-400">
-          {held} more {held === 1 ? 'is' : 'are'} waiting for tomorrow (daily limit {review.data?.dailyCap ?? 100}).
+          {held} more chapter {held === 1 ? 'question is' : 'questions are'} waiting for tomorrow (daily limit {review.data?.dailyCap ?? 100}).
+        </p>
+      )}
+      {practiceWaiting > 0 && (
+        <p id="review-reminder-practice-waiting" className="mt-1 text-xs text-gray-400">
+          {practiceWaiting} more practice {practiceWaiting === 1 ? 'question is' : 'questions are'} waiting for tomorrow (practice limit {review.data?.practiceDailyCap ?? 100}).
         </p>
       )}
       {aiHeld > 0 && (
         <p id="review-reminder-ai-held" className="mt-1 text-xs text-gray-400">
-          {aiHeld} AI-written {aiHeld === 1 ? 'is' : 'are'} waiting for tomorrow (AI limit {review.data?.aiDailyCap ?? 20}).
+          {aiHeld} AI-written {aiHeld === 1 ? 'is' : 'are'} waiting for tomorrow (AI limit {review.data?.aiDailyCap ?? 30}).
         </p>
       )}
     </>

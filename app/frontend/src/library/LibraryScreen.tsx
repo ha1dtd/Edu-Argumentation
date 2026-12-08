@@ -19,6 +19,7 @@ import { useLibrary } from '../state/LibraryProvider';
 import { useProgressContext } from '../state/ProgressProvider';
 import { nextLesson } from '../state/theoryNav';
 import { BookCard } from './BookCard';
+import { BookQuotaLine } from '../quiz/QuotaLine';
 import { CAPTION, CARD, OUTLINE_BTN, PRIMARY_BTN, SECTION_TITLE, TILE } from '../shell/ui';
 
 /** plural(count, word) — ported verbatim. toLocaleString is the legacy's: "1,550 questions". */
@@ -43,7 +44,7 @@ export interface WelcomeCardProps {
 
 /** The current-book card — the CONTENT of #welcome-screen (the Screen carries its chrome). */
 export function WelcomeCard({ onOpenReader, onPractice, onGenerate, aiReady, providerReady }: WelcomeCardProps) {
-  const { data, chapters, blocksOf, quizBank } = useBookContext();
+  const { data, chapters, blocksOf, quizBank, moduleId } = useBookContext();
   const { overall, isBlockComplete } = useProgressContext();
   const title = (data?.title as string | undefined) ?? '';
   const isReady = Boolean(title);
@@ -101,6 +102,7 @@ export function WelcomeCard({ onOpenReader, onPractice, onGenerate, aiReady, pro
           <p id="current-next" className="mt-3 text-sm text-gray-400 truncate">
             {nextLabel}
           </p>
+          {isReady && moduleId ? <BookQuotaLine id="home-quotas" moduleId={moduleId} className="mt-2" /> : null}
         </div>
         <div className="mt-6 flex flex-wrap gap-3">
           <button

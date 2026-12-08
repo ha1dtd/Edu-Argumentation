@@ -83,6 +83,28 @@ def practice_blocks(module_id: str) -> dict[str, int]:
     return mapping
 
 
+def practice_set_of(module: dict[str, Any]) -> list[str]:
+    """Every block of every practice / flagged section, topic matched or not: the cards of these blocks use the
+    PRACTICE daily quota, never the chapter one (08-12-26). [] when the book has none."""
+    sections = ((module or {}).get("tutorialData") or {}).get("sections") or []
+    out: list[str] = []
+    for number, section in enumerate(sections, 1):
+        title = str(section.get("title", ""))
+        if _PRACTICE.match(title) or re.match(r"^\s*Flagged\b", title, re.I):
+            out += [block_id(number, block) for block in range(1, len(section.get("items") or []) + 1)]
+    return out
+
+
+def practice_set(module_id: str) -> list[str]:
+    """practice_set_of for a book id. [] for an unknown book."""
+    import ai   # lazy, as in practice_blocks
+
+    try:
+        return practice_set_of(ai.load_module(None, module_id))
+    except (ValueError, OSError):
+        return []
+
+
 def studied_chapters(block_ids: Any) -> set[int]:
     """Chapter numbers that have at least one completed block ("ch11-b03" -> 11)."""
     studied: set[int] = set()

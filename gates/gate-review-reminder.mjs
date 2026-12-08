@@ -47,9 +47,9 @@ const module_ = {
 const IN = (ms) => new Date(Date.now() + ms).toISOString();
 const UPCOMING = [{ block: 'ch02-b01', count: 5, nextDueAt: IN(3 * 86_400_000 + 3_600_000) }, { block: 'ch01-b01', count: 2, nextDueAt: IN(5 * 3_600_000 + 60_000) }];
 const AGO = (ms) => new Date(Date.now() - ms).toISOString();
-// 23-11-26: chapter limit 100 + AI limit 20; heldBlocks = due now but outside today's limits (AI cards under "other").
+// 23-11-26: chapter limit 100 + AI limit 30; heldBlocks = due now but outside today's limits (AI cards under "other").
 const HELD = [{ block: 'ch02-b01', count: 1, oldestDueAt: AGO(2 * 86_400_000 + 3_600_000) }, { block: 'other', count: 2, oldestDueAt: AGO(86_400_000 + 3_600_000) }, { block: 'ch01-b01', count: 2, oldestDueAt: AGO(4 * 86_400_000 + 3_600_000) }];
-const BLOCKS = { blocks: [{ block: 'other', due: 4 }, { block: 'ch02-b01', due: 1 }, { block: 'ch01-b01', due: 2 }], dueCount: 7, held: 3, practiceHeld: 4, dailyCap: 100, aiDueCount: 4, aiHeld: 2, aiDailyCap: 20, heldBlocks: HELD, upcoming: UPCOMING, total: 9 };
+const BLOCKS = { blocks: [{ block: 'other', due: 4 }, { block: 'ch02-b01', due: 1 }, { block: 'ch01-b01', due: 2 }], dueCount: 7, held: 3, practiceHeld: 4, dailyCap: 100, aiDueCount: 4, aiHeld: 2, aiDailyCap: 30, heldBlocks: HELD, upcoming: UPCOMING, total: 9 };
 const CARDS = { 'ch01-b01': [{ question: 'ch01-b01-q2', dueAt: 'x', reps: 1, lapses: 0 }, { question: 'ch01-b01-q1', dueAt: 'x', reps: 2, lapses: 0 }], 'ch02-b01': [{ question: 'ch02-b01-q1', dueAt: 'x', reps: 1, lapses: 0 }] };
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const browser = await chromium.launch({ executablePath: chromium.executablePath() });
@@ -64,7 +64,7 @@ async function open(dueMode, context, grade = { status: 200 }) {
     if (u.pathname === '/api/modules') return json(route, { books: [{ file: 'geron-homl3', book: 'geron-homl3', base: 'book/geron-homl3/', moduleId: 'geron-homl3', title: 'Test book', chapters: 2, lessons: 2, questions: 3, default: true }] });
     if (u.pathname === '/api/review/due-blocks') {
       if (dueMode === 'down') return route.fulfill({ status: 500, body: 'no' });
-      if (dueMode === 'empty') return json(route, { blocks: [], dueCount: 0, held: 0, dailyCap: 100, aiDueCount: 0, aiHeld: 0, aiDailyCap: 20, heldBlocks: [], upcoming: UPCOMING, total: 5 });
+      if (dueMode === 'empty') return json(route, { blocks: [], dueCount: 0, held: 0, dailyCap: 100, aiDueCount: 0, aiHeld: 0, aiDailyCap: 30, heldBlocks: [], upcoming: UPCOMING, total: 5 });
       return json(route, BLOCKS);
     }
     if (u.pathname === '/api/review/due-in') {
@@ -98,7 +98,7 @@ const anim = (page) => btn(page).evaluate((el) => getComputedStyle(el).animation
   await page.screenshot({ path: '/var/tmp/review-reminder-due.png' });
   await btn(page).click(); await page.waitForTimeout(300);
   const rows = await page.locator('#review-reminder-chapters li').allInnerTexts();
-  check('D4 one row per chapter, SERVER priority order (Ch 2 sent first), AI-written last with its own limit', rows.length === 3 && /Chapter 2: Storage/.test(rows[0]) && /1 left/.test(rows[0]) && /Chapter 1: Cloud/.test(rows[1]) && /2 left/.test(rows[1]) && /AI-written \(own limit 20 a day\)/.test(rows[2]) && /4 left/.test(rows[2]), rows.map((r) => r.replace(/\n/g, ' ')).join(' | '));
+  check('D4 one row per chapter, SERVER priority order (Ch 2 sent first), AI-written last with its own limit', rows.length === 3 && /Chapter 2: Storage/.test(rows[0]) && /1 left/.test(rows[0]) && /Chapter 1: Cloud/.test(rows[1]) && /2 left/.test(rows[1]) && /AI-written \(own limit 30 a day\)/.test(rows[2]) && /4 left/.test(rows[2]), rows.map((r) => r.replace(/\n/g, ' ')).join(' | '));
   await page.screenshot({ path: '/var/tmp/review-reminder-panel.png' });
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
   check('D5 Escape closes the panel', !(await exists(page, '#review-reminder-panel')));
@@ -156,8 +156,8 @@ const anim = (page) => btn(page).evaluate((el) => getComputedStyle(el).animation
   await btn(page).click(); await page.waitForTimeout(300);
   const up = await page.locator('#review-reminder-upcoming li').allInnerTexts();
   check('G1 "Coming back": one row per chapter, soonest first, with count and time', up.length === 2 && /Chapter 1: Cloud/.test(up[0]) && /2/.test(up[0]) && /in 5 hours/.test(up[0]) && /Chapter 2: Storage/.test(up[1]) && /5/.test(up[1]) && /in 3 days/.test(up[1]), up.map((r) => r.replace(/\s+/g, ' ')).join(' | '));
-  check('G2 held note says 3 wait for tomorrow, limit 100 (chapter cards)', /3 more are waiting for tomorrow \(daily limit 100\)/.test(await page.locator('#review-reminder-held').innerText()), await page.locator('#review-reminder-held').innerText());
-  check('G2b second held line: 2 AI-written wait, AI limit 20 (its own limit, separate line)', /2 AI-written are waiting for tomorrow \(AI limit 20\)/.test(await page.locator('#review-reminder-ai-held').innerText()), await page.locator('#review-reminder-ai-held').innerText());
+  check('G2 held note says 3 wait for tomorrow, limit 100 (chapter cards)', /3 more chapter questions are waiting for tomorrow \(daily limit 100\)/.test(await page.locator('#review-reminder-held').innerText()), await page.locator('#review-reminder-held').innerText());
+  check('G2b second held line: 2 AI-written wait, AI limit 30 (its own limit, separate line)', /2 AI-written are waiting for tomorrow \(AI limit 30\)/.test(await page.locator('#review-reminder-ai-held').innerText()), await page.locator('#review-reminder-ai-held').innerText());
   const wl = await page.locator('#review-reminder-waiting li').allInnerTexts();
   check('G2c "Due, waiting today": one row per chapter, longest-waiting first, AI-written as its own row', wl.length === 3 && /Chapter 1: Cloud/.test(wl[0]) && /2\s*·\s*for 4 days/.test(wl[0]) && /Chapter 2: Storage/.test(wl[1]) && /1\s*·\s*for 2 days/.test(wl[1]) && /AI-written/.test(wl[2]) && /2\s*·\s*for 1 day/.test(wl[2]), wl.map((r) => r.replace(/\s+/g, ' ')).join(' | '));
   check('G2d practice line (03-12-26): 4 practice questions wait until you study their chapter, and the badge still counts only the shown cards', /^4 practice questions wait until you study their chapter\.$/.test((await page.locator('#review-reminder-practice-held').innerText()).trim()), await page.locator('#review-reminder-practice-held').innerText());
