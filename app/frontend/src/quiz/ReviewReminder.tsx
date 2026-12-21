@@ -409,7 +409,7 @@ export function ReviewReminder({ visible, onStart }: ReviewReminderProps) {
         {dueCount > 0 && (
           <span
             id="review-reminder-badge"
-            className="absolute -right-1.5 -top-1.5 flex h-7 min-w-[1.75rem] items-center justify-center rounded-full border-2 border-brand-600 bg-white px-1.5 text-sm font-extrabold text-red-600 shadow"
+            className="absolute -right-1.5 -top-1.5 flex h-7 min-w-[1.75rem] items-center justify-center rounded-full border-2 border-brand-600 bg-paper px-1.5 text-sm font-extrabold text-red-600 shadow"
           >
             {dueCount > 99 ? '99+' : dueCount}
           </span>

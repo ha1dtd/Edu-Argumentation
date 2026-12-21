@@ -21,6 +21,8 @@ import { queryKeys } from '../data/queries';
 import type { SettingsPayload } from '../data/queries';
 import { adminToken, postJson, rememberAdminToken } from '../data/writes';
 import { PageHeader } from '../shell/PageHeader';
+import { ThemeSegmented } from '../shell/ThemeSwitch';
+import { THEME_PREFS, useThemePref } from '../shell/theme';
 import { BODY_MUTED, CARD, FIELD, HINT, LABEL, PRIMARY_BTN, SECTION_TITLE } from '../shell/ui';
 
 // ⚑ 23-09-26: FIELD moved to shell/ui.ts (shared with Account + sign-in; adds a focus ring only).
@@ -49,6 +51,7 @@ const EMPTY_FORM: FormState = {
 
 export function SettingsScreen({ open }: { open: boolean }) {
   const queryClient = useQueryClient();
+  const themePref = useThemePref();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [loaded, setLoaded] = useState<SettingsPayload | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -140,6 +143,14 @@ export function SettingsScreen({ open }: { open: boolean }) {
       {/* 02-12-26 redesign: the shared page header; the connection status is its lede. */}
       <PageHeader eyebrow="Preferences" title="Settings" titleId="settings-title"
         lede={<span id="settings-lock-status" role="status">{lockStatus}</span>} />
+
+      {/* 21-12-26: colour theme — per DEVICE (localStorage), so it sits OUTSIDE the admin-locked form. */}
+      <div id="theme-card" className={`${CARD} mb-6`}>
+        <h2 className={SECTION_TITLE}>Appearance</h2>
+        <p className={`${BODY_MUTED} mb-4`}>Colour theme for this device. Low glare is warm matte paper with softer colours, for bright rooms and screen glare.</p>
+        <ThemeSegmented />
+        <p id="theme-hint" className={HINT}>{THEME_PREFS.find((p) => p.id === themePref)?.hint}</p>
+      </div>
 
       {/* Only shown when someone has deliberately set EDU_ADMIN_TOKEN on the server. */}
       <div id="settings-lock-card" className={`${lockVisible ? '' : 'hidden-view '}${CARD}`}>

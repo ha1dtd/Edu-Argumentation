@@ -46,7 +46,7 @@ export interface VisualBlockProps {
  */
 function BookImage({ assetBase, src, alt, className }: { assetBase: string; src: string; alt?: string; className?: string }) {
   return (
-    <div className={['rounded-lg bg-white p-3 flex justify-center', className].filter(Boolean).join(' ')}>
+    <div className={['rounded-lg bg-paper p-3 flex justify-center', className].filter(Boolean).join(' ')}>
       <img src={assetUrl(assetBase, src)} alt={alt || ''} loading="lazy" className="max-w-full h-auto" />
     </div>
   );

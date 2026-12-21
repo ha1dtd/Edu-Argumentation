@@ -124,18 +124,19 @@ const EXPLANATION_BODY = 'text-gray-400 leading-snug';
 // app.js:2957-2975 — the inline colours. Kept as inline styles, exactly as the legacy sets
 // them, because Tailwind cannot express `rgba(16,185,129,0.1)` from the frozen class set and
 // a new utility class here would be a SECOND source of truth for the same colour.
-const CORRECT_BORDER = '#10b981';
-const CORRECT_FILL = 'rgba(16, 185, 129, 0.1)';
-const WRONG_BORDER = '#ef4444';
-const WRONG_FILL = 'rgba(239, 68, 68, 0.1)';
+// 21-12-26 THEME: same colours, read from the theme variables (Dark = the original hexes in the comments).
+const CORRECT_BORDER = 'rgb(var(--x-ok-border))'; // #10b981
+const CORRECT_FILL = 'rgb(var(--x-ok-fill) / 0.1)'; // rgba(16,185,129,.1)
+const WRONG_BORDER = 'rgb(var(--x-bad-border))'; // #ef4444
+const WRONG_FILL = 'rgb(var(--x-bad-fill) / 0.1)'; // rgba(239,68,68,.1)
 const BADGE_TEXT = '#ffffff';
 // app.js:2981 — `setTimeout(() => explContainer.classList.add('expanded'), 50 * index)`.
 const STAGGER_MS = 50;
 // 21-10-26 (choose-N questions): an option the learner has TICKED but not yet checked. A
 // single-answer click answers at once, so `selected && reveal === null` never occurs there and
 // this changes nothing for existing books. Inline colours, like the verdicts above.
-const TICKED_BORDER = '#6366f1';
-const TICKED_FILL = 'rgba(99, 102, 241, 0.12)';
+const TICKED_BORDER = 'rgb(var(--x-pick-border))'; // #6366f1
+const TICKED_FILL = 'rgb(var(--x-pick-fill) / 0.12)'; // rgba(99,102,241,.12)
 
 export function OptionCard(props: OptionCardProps) {
   const { index, children, selected, reveal, explanation, disabled, onSelect } = props;

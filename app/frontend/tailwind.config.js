@@ -29,6 +29,8 @@
  *   runtime construction in place — it hides the bug instead of fixing it. The lookup is the
  *   fix; the `data-theme-fallback` stamp is how an unknown value announces itself.
  */
+const { tailwindColors, themePlugin } = require('./themes.cjs');
+
 module.exports = {
   darkMode: 'class',
   content: [
@@ -42,17 +44,10 @@ module.exports = {
       // aws-quiz-app/tailwind.config.js. Do not "tidy" these hexes — 600 (#ef5b5b) is the
       // brand red used by the logo's middle bar and the mask-icon.
       fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'] },
-      colors: {
-        brand: {
-          50: '#fef2f2',
-          100: '#fee2e2',
-          400: '#f87171',
-          500: '#ef4444',
-          600: '#ef5b5b',
-          900: '#222222',
-          950: '#111111',
-        },
-      },
+      // 21-12-26 THEME: the palette now reads CSS variables (themes.cjs is the single source; its :root
+      // values are the old Tailwind defaults + the brand hexes below, so the Dark theme is unchanged).
+      // brand: 50 #fef2f2 · 100 #fee2e2 · 400 #f87171 · 500 #ef4444 · 600 #ef5b5b (the logo red) · 900 #222222 · 950 #111111
+      colors: tailwindColors(),
     },
   },
   // ⛔ THE `?plugins=typography` QUERY ON THE OLD CDN URL WAS LOAD-BEARING. `prose` and
@@ -62,5 +57,5 @@ module.exports = {
   //    dependency. It is a real devDependency here (pinned ^0.5.19, matching
   //    tools/tailwind's pin) — NOT resolved through a relative node_modules path, because
   //    app/frontend has its own install and is never rsynced to nn.
-  plugins: [require('@tailwindcss/typography')],
+  plugins: [require('@tailwindcss/typography'), themePlugin],
 };

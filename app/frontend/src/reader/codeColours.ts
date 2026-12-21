@@ -3,6 +3,8 @@
 // Built on the Lezer Python parser (the CodeMirror project's parser): it tells a function call
 // from a variable from an attribute, which a regex highlighter cannot.
 // Same file lives in lab/frontend/src/codeColours.ts (two separate apps, two builds) — keep both equal.
+// 21-12-26 THEME: colours are `rgb(var(--x-tok-*, <Dark+ triple>))` — the study app's themes.cjs defines the
+// variables per theme; Lab (no such variables) falls back to the Dark+ triple, i.e. its old look.
 import { parser } from '@lezer/python';
 import { highlightTree, tagHighlighter, tags as t } from '@lezer/highlight';
 
@@ -48,8 +50,8 @@ export function highlightPython(code: string): string {
 }
 
 export const CODE_COLOURS_CSS = `
-.tok-ctl{color:#c586c0}.tok-kw{color:#569cd6}.tok-fn{color:#dcdcaa}.tok-cls{color:#4ec9b0}
-.tok-var{color:#9cdcfe}.tok-str{color:#ce9178}.tok-num{color:#b5cea8}.tok-cmt{color:#6a9955}
-.tok-marker{color:#f0b429;font-weight:600}.tok-marker-add{color:#3be8b0}.tok-marker-change{color:#f0b429}
-.tok-marker-remove{color:#ff5555}.tok-rm{color:#ff5555}
+.tok-ctl{color:rgb(var(--x-tok-ctl,197 134 192))}.tok-kw{color:rgb(var(--x-tok-kw,86 156 214))}.tok-fn{color:rgb(var(--x-tok-fn,220 220 170))}.tok-cls{color:rgb(var(--x-tok-cls,78 201 176))}
+.tok-var{color:rgb(var(--x-tok-var,156 220 254))}.tok-str{color:rgb(var(--x-tok-str,206 145 120))}.tok-num{color:rgb(var(--x-tok-num,181 206 168))}.tok-cmt{color:rgb(var(--x-tok-cmt,106 153 85))}
+.tok-marker{color:rgb(var(--x-tok-marker,240 180 41));font-weight:600}.tok-marker-add{color:rgb(var(--x-tok-add,59 232 176))}.tok-marker-change{color:rgb(var(--x-tok-marker,240 180 41))}
+.tok-marker-remove{color:rgb(var(--x-tok-remove,255 85 85))}.tok-rm{color:rgb(var(--x-tok-remove,255 85 85))}
 `;

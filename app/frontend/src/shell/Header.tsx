@@ -16,6 +16,7 @@ import { useEffect } from 'react';
 import { signOut } from '../data/writes';
 import type { NavTab } from './AppShell';
 import { ADDON_LIST } from './screens.meta';
+import { ThemeQuickToggle } from './ThemeSwitch';
 import type { AddonId } from './screens.meta';
 
 export interface HeaderProps {
@@ -301,6 +302,8 @@ export function Header(props: HeaderProps) {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
+        {/* 21-12-26: quick theme toggle (Dark / Light / Low glare / Auto); the full switcher is in Settings. */}
+        <ThemeQuickToggle className={NAV_LOGOUT_CLASS} />
         <button
           id="nav-logout"
           type="button"

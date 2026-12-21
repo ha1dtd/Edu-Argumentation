@@ -50,7 +50,7 @@
      v3's Preflight sets only `margin` and `line-height` on `body`, never background-color or
      color, so there is no utility at this specificity to lose to. Do NOT extend this rule
      with a property a `bg-*`/`text-*` utility also sets. */
-body { background-color: #111827; color: #cbd5e1; -webkit-font-smoothing: antialiased; }
+body { background-color: rgb(var(--c-gray-900)); color: rgb(var(--x-body)); -webkit-font-smoothing: antialiased; } /* 21-12-26: themed — Dark's values are the old #111827 / #cbd5e1 */
 
 /* --- #root — THE ELEMENT THE LEGACY APP DOES NOT HAVE -----------------------
    ⛔⛔ D-1: THIS IS WHERE THE READER'S HEIGHT CHAIN BROKE, AND SCROLLING WAS DEAD.
@@ -91,10 +91,10 @@ body.reader-mode #root { height: 100%; min-height: 0; }
    aws-quiz-app/index.html's <style>, hexes untouched.
    ⚠ `.hero-bg` is STILL NOT PORTED and that is still deliberate — it fetches a 1920px photo
      from images.unsplash.com and the class is unused in the React tree. */
-.glass-header { background: rgba(17, 24, 39, 0.75); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
-.service-card { border: 1px solid #374151; background-color: #1f2937; transition: all 0.3s; }
-.service-card:hover:not(:disabled) { border-color: #ef5b5b; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3); }
-.service-card:hover:not(:disabled) .icon-circle { border-color: #ef5b5b; color: #ef5b5b; }
+.glass-header { background: rgb(var(--c-gray-900) / 0.75); backdrop-filter: blur(12px); border-bottom: 1px solid rgb(var(--x-edge)); }
+.service-card { border: 1px solid rgb(var(--c-gray-700)); background-color: rgb(var(--c-gray-800)); transition: all 0.3s; }
+.service-card:hover:not(:disabled) { border-color: rgb(var(--c-brand-600)); box-shadow: 0 10px 25px rgb(0 0 0 / 0.3); }
+.service-card:hover:not(:disabled) .icon-circle { border-color: rgb(var(--c-brand-600)); color: rgb(var(--c-brand-600)); }
 /* ── OVERLAY SCROLLBARS, APP-WIDE (25-09-26, user; ported from the CoreX console index.css) ──
    Invisible at rest; a thumb fades in PER AXIS while that axis is scrolled or while the pointer
    is on that bar's own strip — classes from overlayScrollbars (JS). Vertical AND horizontal.
@@ -108,9 +108,9 @@ body.reader-mode #root { height: 100%; min-height: 0; }
   transition: background-color 220ms ease;
 }
 .is-scrolling-y::-webkit-scrollbar-thumb:vertical, .is-scroll-hover-y::-webkit-scrollbar-thumb:vertical,
-.is-scrolling-x::-webkit-scrollbar-thumb:horizontal, .is-scroll-hover-x::-webkit-scrollbar-thumb:horizontal { background-color: #ef5b5b; }
-.is-scroll-hover-y::-webkit-scrollbar-thumb:vertical:hover, .is-scroll-hover-x::-webkit-scrollbar-thumb:horizontal:hover { background-color: #f87171; }
-.is-scrolling-y, .is-scrolling-x, .is-scroll-hover-y, .is-scroll-hover-x { scrollbar-color: #ef5b5b transparent; } /* Firefox: no per-axis API */
+.is-scrolling-x::-webkit-scrollbar-thumb:horizontal, .is-scroll-hover-x::-webkit-scrollbar-thumb:horizontal { background-color: rgb(var(--c-brand-600)); }
+.is-scroll-hover-y::-webkit-scrollbar-thumb:vertical:hover, .is-scroll-hover-x::-webkit-scrollbar-thumb:horizontal:hover { background-color: rgb(var(--c-brand-400)); }
+.is-scrolling-y, .is-scrolling-x, .is-scroll-hover-y, .is-scroll-hover-x { scrollbar-color: rgb(var(--c-brand-600)) transparent; } /* Firefox: no per-axis API */
 pre.is-scrolling-y::-webkit-scrollbar-thumb:vertical, pre.is-scroll-hover-y::-webkit-scrollbar-thumb:vertical,
 pre.is-scrolling-x::-webkit-scrollbar-thumb:horizontal, pre.is-scroll-hover-x::-webkit-scrollbar-thumb:horizontal,
 #lab-editor.is-scrolling-y::-webkit-scrollbar-thumb:vertical, #lab-editor.is-scroll-hover-y::-webkit-scrollbar-thumb:vertical,
@@ -144,9 +144,9 @@ html { scrollbar-gutter: stable; }
       · scroll-padding-bottom keeps a keyboard focus ring from landing underneath it
         — WCAG 2.2 AA, Focus Not Obscured (Minimum). */
 .glass-bar {
-  background: rgba(17, 24, 39, 0.92);
+  background: rgb(var(--c-gray-900) / 0.92);
   backdrop-filter: blur(12px);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgb(var(--x-edge));
 }
 html { scroll-padding-bottom: 7rem; }
 @media (prefers-reduced-motion: no-preference) {
@@ -251,6 +251,46 @@ body.reader-mode #app-container { min-height: 0; }
 .explanation-text { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.4s; }
 .explanation-text.expanded { grid-template-rows: 1fr; }
 .explanation-inner { overflow: hidden; }
+
+/* --- THEMES (21-12-26, user: "light mode, or some shit, that can help me with glare") -----------
+   The colour VALUES live in app/frontend/themes.cjs (emitted as --c-* / --x-* variables on :root and
+   html[data-theme="light" | "lowglare"]); Tailwind's palette reads them, so every existing class
+   switches. This block is only what a palette swap cannot do. Dark = :root = the old look.
+   ⛔ Stays ABOVE the print block (position is load-bearing there). */
+
+/* Text on an accent fill stays white: in the light themes `white` is the INK, so re-pin it. */
+html[data-theme] :is(.bg-brand-500, .bg-brand-600, .bg-red-500, .bg-red-700, .bg-green-700, .bg-green-500).text-white {
+  color: rgb(var(--x-on-accent));
+}
+
+/* Tailwind's `prose-invert` hard-codes light-on-dark greys; point them at the theme instead. */
+html[data-theme="light"] .prose-invert, html[data-theme="lowglare"] .prose-invert {
+  --tw-prose-body: rgb(var(--c-gray-300)); --tw-prose-headings: rgb(var(--c-white)); --tw-prose-lead: rgb(var(--c-gray-400));
+  --tw-prose-links: rgb(var(--c-brand-400)); --tw-prose-bold: rgb(var(--c-white)); --tw-prose-counters: rgb(var(--c-gray-400));
+  --tw-prose-bullets: rgb(var(--c-gray-500)); --tw-prose-hr: rgb(var(--c-gray-600)); --tw-prose-quotes: rgb(var(--c-gray-200));
+  --tw-prose-quote-borders: rgb(var(--c-gray-600)); --tw-prose-captions: rgb(var(--c-gray-400)); --tw-prose-code: rgb(var(--c-white));
+  --tw-prose-pre-code: rgb(var(--c-gray-200)); --tw-prose-pre-bg: rgb(var(--c-gray-700));
+  --tw-prose-th-borders: rgb(var(--c-gray-600)); --tw-prose-td-borders: rgb(var(--c-gray-700));
+}
+
+/* After an answer the other options are dimmed (opacity-50). At 50% dark ink on a light card falls under AA,
+   so the light themes dim less (still clearly quieter than the open card). Dark keeps 50%. */
+html[data-theme="light"] .option-card.opacity-50, html[data-theme="lowglare"] .option-card.opacity-50 { opacity: 0.75; }
+
+/* Low-glare: a touch more air between lines (reader scale + every page), screen only. */
+@media screen {
+  html[data-theme="lowglare"] { --reading-leading: 1.9; }
+  html[data-theme="lowglare"] body { line-height: 1.65; }
+  html[data-theme="lowglare"] img { filter: saturate(0.85); }
+}
+
+/* The theme switcher (shell/ThemeSwitch.tsx). */
+.theme-seg { display: inline-flex; border-radius: 0.5rem; overflow: hidden; border: 1px solid rgb(var(--c-gray-600)); }
+.theme-seg button { min-height: 44px; min-width: 44px; padding: 0 0.9rem; font-size: 0.875rem; font-weight: 600;
+  color: rgb(var(--c-gray-300)); background: rgb(var(--c-gray-900)); }
+.theme-seg button + button { border-left: 1px solid rgb(var(--c-gray-600)); }
+.theme-seg button[aria-pressed="true"] { background: rgb(var(--c-brand-600)); color: rgb(var(--x-on-accent)); }
+.theme-seg button:focus-visible { outline: 2px solid rgb(var(--c-white)); outline-offset: -3px; }
 
 /* --- Print (E1b) ------------------------------------------------------------
    PORTED 22-09-26 (slice E) from aws-quiz-app/index.html's inline <style>, the

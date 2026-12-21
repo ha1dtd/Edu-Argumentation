@@ -24,6 +24,7 @@
 //   in this phase; offline KaTeX is a Phase 05 item.
 import { useEffect, useRef } from 'react';
 import { CODE_COLOURS_CSS, highlightPython } from './codeColours';
+import { SHADOW_THEME_CSS } from './shadowTheme';
 
 // ── A3c — THE IMPORT, DECIDED AND WRITTEN ─────────────────────────────────────
 // A PLAIN RELATIVE SIDE-EFFECT IMPORT. No alias, no copy, no shim.
@@ -88,6 +89,12 @@ export function RichTextViewer({ content, className }: RichTextViewerProps) {
     // only <span class="tok-…"> wrappers are added — so gates that read the shadow root's text still hold.
     const root = element.shadowRoot;
     if (!root) return;
+    // 21-12-26 THEME: the sha-pinned element hard-codes dark colours in its shadow <style>; theme
+    // variables inherit through the shadow boundary, so an appended <style> re-colours it per theme.
+    // Dark's variable values equal the pinned hexes, so the default look is unchanged.
+    const themeStyle = document.createElement('style');
+    themeStyle.textContent = SHADOW_THEME_CSS;
+    root.appendChild(themeStyle);
     const blocks = root.querySelectorAll('pre code.language-python');
     if (!blocks.length) return;
     const style = document.createElement('style');

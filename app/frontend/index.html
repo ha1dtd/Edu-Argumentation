@@ -3,6 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 21-12-26 THEME: runs before the first paint so there is no dark/light flash. It reads the
+         per-device choice (same key + same `auto` rule as src/shell/theme.ts — keep the two equal)
+         and sets data-theme on <html>; the colours are CSS variables in the built stylesheet. -->
+    <script>
+      (function () {
+        var t = 'dark';
+        try {
+          var p = localStorage.getItem('edu-theme');
+          if (p === 'light' || p === 'lowglare' || p === 'dark') t = p;
+          else if (p === 'auto' && window.matchMedia('(prefers-color-scheme: light)').matches) t = 'light';
+        } catch (e) {}
+        document.documentElement.setAttribute('data-theme', t);
+      })();
+    </script>
     <!-- ⚑ Phase 04 parity: the legacy's title, favicon and FONT (aws-quiz-app/index.html:6-8, 29).
          The Plus Jakarta Sans stylesheet was never loaded here, so tailwind.config's
          fontFamily fell back to the generic sans-serif — visible in every before-shot. -->
